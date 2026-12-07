@@ -1,5 +1,7 @@
 # FAIR-bioHeaders Tools (Java)
 
+[![Historical Java source snapshot DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24943920.svg)](https://doi.org/10.5281/zenodo.24943920)
+
 Java library and CLI for **reading, checksum-verifying and schema-validating**
 FAIR-bioHeaders metadata headers in data files: FHR headers in reference-genome
 FASTA/GFA, FHP headers in protein FASTA, and FHGFF3 headers in GFF3. It is the
