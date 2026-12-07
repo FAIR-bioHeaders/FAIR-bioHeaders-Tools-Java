@@ -7,9 +7,7 @@ Java member of the per-language library family; the normative definitions live
 in [FAIR-bioHeaders-Specification](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification)
 and the reference implementation — with header writing, conversion, stripping
 and the full CLI — is [FAIR-bioHeaders-Tools](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools)
-(`pip install fair-bioheaders`). This repository makes **no release claim**:
-it is `0.1.0-SNAPSHOT` scaffold-plus-slice, and acceptance is the shared
-conformance-vector suite, not a new per-language one. See
+(`pip install fair-bioheaders`). The historical source is archived as [`archival-2026-11` on Zenodo](https://doi.org/10.5281/zenodo.24943920). Its Maven project version is `0.1.0-SNAPSHOT`. Acceptance uses the shared conformance-vector suite. See
 [docs/STATUS.md](docs/STATUS.md) for exactly what is implemented, the vector
 results and the open gaps.
 
@@ -128,11 +126,7 @@ and report guards.
 
 ## Using it from another project
 
-**Nothing is published.** This artifact is `org.fairbioheaders:fair-bioheaders-java:0.1.0-SNAPSHOT`
-in this repository's sources only. There is no GitHub Release for it, and a
-Maven Central search for group `org.fairbioheaders` returned zero artifacts on
-2026-11-20; no registry availability is claimed or implied below. Publication
-is a separate maintainer action.
+The [archival GitHub release](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools-Java/releases/tag/archival-2026-11) preserves the source at commit `e7879657`. Cite [the snapshot DOI](https://doi.org/10.5281/zenodo.24943920) for that code or [the concept DOI](https://doi.org/10.5281/zenodo.24943919) for the project. Build the Maven artifact `org.fairbioheaders:fair-bioheaders-java:0.1.0-SNAPSHOT` locally from source. The archival release contains no Maven Central package.
 
 To consume it from a local Maven build, install it into your local repository
 first:
