@@ -2,6 +2,13 @@
 
 [![Historical Java source snapshot DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24943920.svg)](https://doi.org/10.5281/zenodo.24943920)
 
+**Active development** (reactivated 2026-12-18). The historical archival
+snapshot remains preserved as the
+[`archival-2026-11` GitHub release](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools-Java/releases/tag/archival-2026-11)
+and [Zenodo snapshot](https://doi.org/10.5281/zenodo.24943920); current
+development on `main` is distinct from that snapshot and publishes no Maven
+Central artifact or new release yet.
+
 Java library and CLI for **reading, checksum-verifying and schema-validating**
 FAIR-bioHeaders metadata headers in data files: FHR headers in reference-genome
 FASTA/GFA, FHP headers in protein FASTA, and FHGFF3 headers in GFF3. It is the
@@ -9,9 +16,46 @@ Java member of the per-language library family; the normative definitions live
 in [FAIR-bioHeaders-Specification](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification)
 and the reference implementation — with header writing, conversion, stripping
 and the full CLI — is [FAIR-bioHeaders-Tools](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools)
-(`pip install fair-bioheaders`). The historical source is archived as [`archival-2026-11` on Zenodo](https://doi.org/10.5281/zenodo.24943920). Its Maven project version is `0.1.0-SNAPSHOT`. Acceptance uses the shared conformance-vector suite. See
+(`pip install fair-bioheaders`). The archival snapshot preserves the source at
+commit `e7879657` (source revision
+`379facafef1356e42d6a1e567453db648a1287ab`, tag `archival-2026-11`) and is
+cited by [snapshot DOI `10.5281/zenodo.24943920`](https://doi.org/10.5281/zenodo.24943920);
+the concept DOI is [10.5281/zenodo.24943919](https://doi.org/10.5281/zenodo.24943919).
+The Maven project version remains `0.1.0-SNAPSHOT`. Acceptance uses the shared
+conformance-vector suite. See
 [docs/STATUS.md](docs/STATUS.md) for exactly what is implemented, the vector
-results and the open gaps.
+results, the opt-in shared-engine slice and the open gaps.
+
+## Shared Rust engine (opt-in FASTA slice, 2026-12-18)
+
+Current development adds an opt-in verification path that runs the shared
+FAIR-bioHeaders Rust engine as a WebAssembly module on the JVM through its
+Chicory host (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.9.0`,
+from FAIR-bioHeaders-Tools release `core-v0.9.0`). It is not a new Java engine,
+adds no JNI or native library, and does not change the default reader.
+
+- **Pinned artifact:** jar SHA-256 `fd544b8d06180c3e12163574642c43cdea5e81b3fdf60d4e3ae9f89bdbf37834`,
+  embedded module SHA-256 `058ed7eba15572e6ec3d1d48b023e5eb387b7a5e8c3ad0a426c28e4140ea79b8`;
+  engine `0.9.0`, C ABI `0.7`, Wasm interface `0.10`, bundle `fhb-e4069b5663d5922e`,
+  profile `python`, spec commit `72cb46b98160ecc7a7f20ef579a6879d5030c40b`.
+- **Install before Maven:** Maven Central publication of
+  `fair-bioheaders-core-wasm` is pending. Run `sh scripts/install-core-wasm.sh`
+  once (and in CI) to download the exact official release jar/POM, verify their
+  SHA-256 digests and install them atomically into the local Maven repository
+  (`MAVEN_LOCAL_REPO` overrides `~/.m2/repository`).
+- **Opt in:** `Options.builder().enableSharedEngine(true)`, system property
+  `-Dorg.fairbioheaders.sharedEngine=1`, environment variable
+  `FAIR_BIOHEADERS_SHARED_ENGINE=1`, or CLI `verify --shared-engine FILE`.
+- **Slice:** FASTA verification only. Requests for GFA/GFF3, parent-link checks
+  or draft-lane options return structured `INVALID` issues labelled `engine`;
+  they never fall back silently to the historical reader. The shared path reads
+  the decompressed input whole (`BioHeaders.readAll`, 1 GiB cap) and uses
+  `FhCore.load()`'s precompiled module; it does not use the runtime
+  `new FhCore(module, true)` compilation mode tracked in Tools #338.
+- **Default unchanged:** `Options.defaults()` and `new BioHeaders()` keep the
+  historical Java reader byte-identically (the default-behavior golden is
+  unchanged). Exact shared-engine evidence and limits are in
+  [docs/STATUS.md](docs/STATUS.md).
 
 A FAIR-bioHeaders header is a block of YAML lines at the top of the file
 (`;~` lines in FASTA, `#~` in GFA and GFF3), validated against a JSON Schema
@@ -102,22 +146,31 @@ serialization × version statement, including the named holes;
 
 ## Requirements
 
-Java 17 or later. Dependencies: networknt json-schema-validator, SnakeYAML
-(parser only), Jackson (records and exact versions:
+Java 17 or later. The historical reader depends on networknt
+json-schema-validator, SnakeYAML (parser only) and Jackson; the opt-in shared
+engine also resolves `fair-bioheaders-core-wasm` 0.9.0 with Chicory 1.7.5 and
+ASM 9.9.1 (exact versions, licenses and provenance:
 [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)).
 
 ## Build and test
 
 Requirements: **Java 17 or later** (the toolchain is the Maven Wrapper —
-`./mvnw` downloads its pinned Maven; no system Maven needed). Verified locally
-on 2026-11-20 with Homebrew OpenJDK 27.0.1; `maven.compiler.release` is 17, so
-language features stay at the Java 17 level.
+`./mvnw` downloads its pinned Maven; no system Maven needed). CI tests Temurin
+17 and 21; the shared-engine slice was verified locally on 2026-12-18 with
+Homebrew OpenJDK 17.0.21.1. `maven.compiler.release` is 17, so language
+features stay at the Java 17 level.
 
 ```bash
+sh scripts/install-core-wasm.sh  # verify/install core-wasm 0.9.0 (not yet on Maven Central)
 ./mvnw test          # unit tests; the conformance-vector tests need a
                      # FAIR-bioHeaders-Specification checkout (next command)
 ./mvnw test -Dfh.spec.dir=/path/to/FAIR-bioHeaders-Specification
 ```
+
+The shared-engine tests exercise the pinned installed artifact, valid and
+invalid FASTA fixtures, gzip transport, structured out-of-slice rejections,
+byte preservation and engine-handle cleanup. The default-reader golden is
+unchanged.
 
 The shared-vector tests locate the specification checkout via `-Dfh.spec.dir`,
 the `FH_SPEC_DIR` environment variable, or a sibling directory; with none of
@@ -128,7 +181,16 @@ and report guards.
 
 ## Using it from another project
 
-The [archival GitHub release](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools-Java/releases/tag/archival-2026-11) preserves the source at commit `e7879657`. Cite [the snapshot DOI](https://doi.org/10.5281/zenodo.24943920) for that code or [the concept DOI](https://doi.org/10.5281/zenodo.24943919) for the project. Build the Maven artifact `org.fairbioheaders:fair-bioheaders-java:0.1.0-SNAPSHOT` locally from source. The archival release contains no Maven Central package.
+This repository is under active development again (2026-12-18). The
+[archival GitHub release](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools-Java/releases/tag/archival-2026-11)
+preserves the historical source at merge `e7879657` (source revision
+`379facafef1356e42d6a1e567453db648a1287ab`). Cite [the snapshot DOI](https://doi.org/10.5281/zenodo.24943920)
+for that code or [the concept DOI](https://doi.org/10.5281/zenodo.24943919)
+for the project. Build the Maven artifact
+`org.fairbioheaders:fair-bioheaders-java:0.1.0-SNAPSHOT` locally from source.
+Neither the archival release nor current development has a Maven Central
+package; run `sh scripts/install-core-wasm.sh` first so the opt-in shared
+engine's pinned dependency resolves locally.
 
 To consume it from a local Maven build, install it into your local repository
 first:
@@ -165,10 +227,11 @@ in [AGENTS.md](AGENTS.md) names the internals.
 
 | Surface | Signature | Result |
 | --- | --- | --- |
-| `BioHeaders()` / `BioHeaders(Options)` / `BioHeaders(SchemaBundle)` | constructors | default = released contracts only, environment-independent; `Options` carries the draft opt-in |
+| `BioHeaders()` / `BioHeaders(Options)` / `BioHeaders(SchemaBundle)` | constructors | default = released contracts only, historical reader and environment-independent; `Options` carries the draft and shared-engine opt-ins |
 | `verifyFile(Path)` | reads, checksums, selects and validates | `VerifyResult`; throws `IOException` when the file cannot be read |
-| `verifyFile(Path, ParentLinks.ParentSource)` | as above, with parent bytes for FHT draft rule C3 | `VerifyResult` with `parentLinkVerdicts()` |
+| `verifyFile(Path, ParentLinks.ParentSource)` | as above, with parent bytes for FHT draft rule C3 (parent links are out of the shared-engine slice and rejected with an `engine` error when enabled) | `VerifyResult` with `parentLinkVerdicts()` |
 | `verify(byte[], Kind)` / `verify(byte[], Kind, ParentSource)` | in-memory bytes; `Kind` is `FASTA`, `GFA` or `GFF3` (or use `kindFor(String)` from a file name) | `VerifyResult` |
+| `Options.builder().enableSharedEngine(true)` | opt in to the shared Rust engine FASTA slice (`-Dorg.fairbioheaders.sharedEngine=1`, `FAIR_BIOHEADERS_SHARED_ENGINE=1`, CLI `--shared-engine`) | non-FASTA containers, parent links and draft-lane options are rejected as structured `engine` issues; default remains the historical reader |
 | `readableTypes()` / `declaredDraftTypes()` / `options()` | registry views | which header types this build can select, and which drafts are declared (declared ≠ supported) |
 | `VerifyResult.isValid()` / `.status()` | quick verdict | `true` only for checksum match plus contract validity; `status()` is `VALID`, `INVALID` or `UNSUPPORTED_VERSION` |
 | `statedChecksum()` / `computedChecksum()` | base64 SHA-512/256 strings, exact comparison | null `stated` when the file carries no checksum line |
@@ -190,6 +253,7 @@ transport).
 ```java
 import java.nio.file.Path;
 import org.fairbioheaders.BioHeaders;
+import org.fairbioheaders.Options;
 import org.fairbioheaders.VerifyResult;
 
 VerifyResult result = new BioHeaders().verifyFile(Path.of("genome.fhr.fasta"));
@@ -200,6 +264,11 @@ if (result.isValid()) {
 for (var issue : result.issues()) {
     System.out.println(issue);                       // rule-labelled errors/warnings
 }
+
+// Opt in to the shared Rust Wasm engine's FASTA verification slice:
+VerifyResult shared = new BioHeaders(
+    Options.builder().enableSharedEngine(true).build())
+    .verifyFile(Path.of("genome.fhr.fasta"));
 ```
 
 The CLI workflow (`package`, `install`, exit codes, draft flags) is above in

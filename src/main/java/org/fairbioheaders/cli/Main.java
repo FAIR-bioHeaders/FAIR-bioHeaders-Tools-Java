@@ -57,6 +57,7 @@ public final class Main {
         List<String> parents = new ArrayList<>();
         List<String> draftNames = new ArrayList<>();
         boolean draftFlag = false;
+        boolean sharedEngineFlag = false;
         String command = null;
 
         for (int i = 0; i < args.length; i++) {
@@ -64,6 +65,7 @@ public final class Main {
             switch (arg) {
                 case "verify", "version", "help" -> command = command == null ? arg : command;
                 case "--experimental-drafts" -> draftFlag = true;
+                case "--shared-engine" -> sharedEngineFlag = true;
                 case "--draft" -> {
                     if (i + 1 >= args.length) {
                         out.println("--draft needs a type name");
@@ -115,9 +117,17 @@ public final class Main {
         if (draftFlag) {
             builder.enableDraftContracts(true);
         }
+        if (sharedEngineFlag) {
+            builder.enableSharedEngine(true);
+        }
         builder.enableDrafts(draftNames);
-        Options options = draftFlag || !draftNames.isEmpty() ? builder.build() : Options.fromEnvironment();
+        Options options = draftFlag || !draftNames.isEmpty() || sharedEngineFlag
+            ? builder.build() : Options.fromEnvironment();
         BioHeaders verifier = new BioHeaders(options);
+        if (options.sharedEngineEnabled()) {
+            out.println("note: the shared-engine FASTA slice is ON (pinned core-wasm 0.9.0"
+                + " through Chicory); the default historical reader remains unchanged.");
+        }
         for (String name : options.draftSelection()) {
             if (!verifier.declaredDraftTypes().contains(name)) {
                 print(out, "unknown draft type " + name + "; declared types: "
@@ -318,6 +328,12 @@ public final class Main {
                                        opt-in is available through
                                        -Dorg.fairbioheaders.experimental.drafts=1 or
                                        FAIR_BIOHEADERS_EXPERIMENTAL_DRAFTS=1.
+              --shared-engine          opt in to the FASTA verification slice on the shared
+                                       Rust engine through Chicory (pinned
+                                       fair-bioheaders-core-wasm 0.9.0). The default
+                                       historical Java reader is unchanged; this slice does
+                                       not cover non-FASTA containers, parent links or
+                                       draft-lane options.
               --draft TYPE             opt in to one named draft only (repeatable), e.g.
                                        --draft FHT; implies --experimental-drafts
               --parent FILE            offer a candidate parent file (repeatable). A
