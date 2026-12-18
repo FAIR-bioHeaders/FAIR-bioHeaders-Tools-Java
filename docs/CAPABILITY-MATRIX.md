@@ -152,8 +152,8 @@ Cells a reviewer should not have to guess about:
   2026-11-19 on the pinned baseline and unchanged on 2026-12-18: 82 FHT vectors
   + 82 lane-off controls + 62 FHGM
   vectors + 10 FHGM rule tests + 16 FHGM verdict-precision tests + 16 FHGM
-  carrier-citation cells + 17 second-round review cases + 1 text-scope derivation test
-  + 2 ledgers = 298; released job
+  carrier-citation cells + 18 second-round review cases + 2 ledgers + 10 FHT
+  ECMA-whitespace cases = 298; released job
   374 measured 2026-12-18, so 672 in total),
   each suite's receipt naming the contract commit and digest and the suite commit
   and manifest digest it measured. Neither count is added to the 291, and neither
