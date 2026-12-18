@@ -1,4 +1,9 @@
-# Status of this library (2026-11-15)
+# Status of this library (current development 2026-12-18; baseline slices 2026-11-15/19)
+
+> **Reactivation (2026-12-18).** Java development is active again. The earlier
+> archival notice is superseded for this work: the historical tag/DOI remain
+> preserved and cited, while new work proceeds on `main`. No release, tag,
+> Maven Central publication or deployment is implied.
 
 Vertical slice: **read + checksum-verify + schema-validate** embedded
 FAIR-bioHeaders headers in FASTA (FHR/FHP), GFA (FHR) and GFF3 (FHGFF3) files,
@@ -181,19 +186,22 @@ counts — verified 2026-11-14.)
 | `jsonld` | 37 | 0 | — | not implemented |
 | **total** | **291** | **228** | **228** | 0 |
 
-Plus 90 unit/integration/CLI JUnit tests in the released-contract job: **318 test
-executions, 0 failures, 0 skipped** as recorded on 2026-11-16; the released job grew
-to 351 (measured 2026-11-18) and to **352** (measured 2026-11-19).
-`ReportBoundConsistencyTest` checks that the documented guard floors match the
-`# guard-bound:`-marked `assert-reports.sh` invocations in `build.yml` (318 released,
-288 draft), and that the documented split and total agree with the bounds row.
-These are text-consistency checks, not comparisons with live report totals. (JDK
-17.0.21.0.3 and 27.0.1.0.3 locally, Temurin 17 and 21 in CI on ubuntu-latest and
-macos-latest). The draft job adds **298** (82 FHT draft vectors, 82 lane-off
-controls, 62 FHGM draft vectors, 10 FHGM rule tests, 16 FHGM verdict-precision
-tests, 16 FHGM carrier-citation cells, 18 second-round review cases, 2 ledgers, and
-10 FHT ECMA-whitespace cases from `#16`) for **650 measured in total on the pinned
-baseline** (352 + 298), on JDK 17.0.21.0.3. **Baseline matters when quoting these numbers**: the same tree run
+The released-contract job totals **374 test executions** (228 shared vectors +
+146 unit/integration/CLI JUnit tests), **0 failures, 0 skipped** as measured on
+2026-12-18 with JDK 17.0.21.1 and the specification pinned at tag `v0.6.0`
+(manifest SHA-256 `cdbb79b1fbfda52b27a9f54b73d3bae1efb662efcbb4c41ba02b9e3be40a51e1`);
+earlier receipts recorded 318 (2026-11-16), 351 (2026-11-18) and 352
+(2026-11-19). `ReportBoundConsistencyTest` checks that the documented guard
+floors match the `# guard-bound:`-marked `assert-reports.sh` invocations in
+`build.yml` (374 released, 288 draft), and that the documented split and total
+agree with the bounds row. These are text-consistency checks, not comparisons
+with live report totals. (JDK 17.0.21.1 and 27.0.1.1 locally, Temurin 17 and
+21 in CI on ubuntu-latest and macos-latest). The draft job adds **298** (82 FHT
+draft vectors, 82 lane-off controls, 62 FHGM draft vectors, 10 FHGM rule tests,
+16 FHGM verdict-precision tests, 16 FHGM carrier-citation cells, 18
+second-round review cases, 2 ledgers, and 10 FHT ECMA-whitespace cases from
+`#16`) for **672 measured in total on the pinned baseline** (374 + 298), on JDK
+17.0.21.1; the historical 2026-11-19 total was 650 (352 + 298). **Baseline matters when quoting these numbers**: the same tree run
 against FAIR-bioHeaders-Specification's live `main` instead of the pinned `v0.6.0`
 tag measures 607 tests with 7 failures (five shared-suite additions plus two
 ledger/golden totals) — that is not a defect in the draft lane, it is what pinning a
@@ -831,3 +839,136 @@ restructured for readers; no numbers changed.)
   reads header bytes, not HTML metadata or JSON-LD documents (see the
   not-implemented list above).
 
+## Shared Rust WebAssembly engine opt-in slice (2026-12-18)
+
+Java is reactivated as an actively developed federation client. This slice adds
+the first production-quality opt-in integration with the shared Rust engine
+through its Chicory JVM host; it is **not** a new Java engine, adds no JNI or
+native library, and leaves the historical Java reader as the default.
+
+### Pinned installed artifact and engine provenance
+
+- Coordinates: `io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.9.0`,
+  built and attested by FAIR-bioHeaders-Tools release `core-v0.9.0` (asset URL
+  `https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools/releases/download/core-v0.9.0/`).
+  Maven Central publication is pending namespace verification/release signing;
+  nothing is published from this repository.
+- Jar SHA-256 `fd544b8d06180c3e12163574642c43cdea5e81b3fdf60d4e3ae9f89bdbf37834`
+  (4,105,933 bytes); POM SHA-256
+  `847ff28028d408b2eb02d1a0c7b7cd14241246418b3570b4fd73b37a9db1402c`;
+  embedded module `fhcore.wasm` 5,147,444 bytes, SHA-256
+  `058ed7eba15572e6ec3d1d48b023e5eb387b7a5e8c3ad0a426c28e4140ea79b8`.
+- Runtime engine info (pinned by `SharedEngineTest`): engine version `0.9.0`,
+  C ABI `0.7`, Wasm interface `0.10`, bundle id `fhb-e4069b5663d5922e`, bundle
+  manifest SHA-256 `e4069b5663d5922eb8e4cbe76bff09300fd4cd9a8390776ff36e61d49d14724b`,
+  spec commit `72cb46b98160ecc7a7f20ef579a6879d5030c40b`, profile `python`,
+  profile SHA-256 `19ccc185793fec3b76917253d1d8ab8f250976866c1562d0384ba20df1e9b260`.
+- `scripts/install-core-wasm.sh` downloads the exact official jar and POM,
+  verifies those digests and installs them atomically into the local Maven
+  repository (`MAVEN_LOCAL_REPO` overrides `~/.m2/repository`). CI runs it
+  before Maven in `build.yml` (`build`, `draft-vectors`) and
+  `reader-policy.yml`. Transitive runtime artifacts are Chicory `runtime`,
+  `compiler` and `wasm` 1.7.5 (Apache-2.0) and ASM `asm`, `asm-commons`,
+  `asm-tree`, `asm-util`, `asm-analysis` 9.9.1 (BSD-3-Clause); all are recorded
+  in `docs/DEPENDENCIES.md` and allowed by `NativePurityTest`.
+
+### API and slice boundary
+
+- Opt-in only: `Options.builder().enableSharedEngine(true)`, the system
+  property `org.fairbioheaders.sharedEngine`, the environment variable
+  `FAIR_BIOHEADERS_SHARED_ENGINE`, or CLI `verify --shared-engine FILE...`.
+  `Options.defaults()` and `new BioHeaders()` keep the historical reader;
+  `DefaultBehaviorGoldenTest` and its golden bytes are unchanged, and the
+  default mismatch path still reports the historical R3 wording.
+- `SharedEngine.verify` calls `FhCore.load().engine().verify(data,
+  FhCore.OP_VERIFY, FhCore.C_FASTA)` in a try-with-resources block and maps the
+  JSON report to the existing `VerifyResult`/`Issue` API. It adds no rule
+  implementation and does not duplicate engine validation semantics.
+- The slice is FASTA only. Non-FASTA kinds (`GFA`, `GFF3`), parent-link
+  requests (`ParentSource` non-null / CLI `--parent`), and draft-lane options
+  (`draftContractsEnabled()`) are rejected as structured `INVALID` results with
+  an `engine` error; they never silently fall back to the historical reader.
+- `verifyFile` decompresses gzip/bgzip transport through `BioHeaders.readAll`
+  before passing bytes to the engine; corrupt gzip input becomes a structured
+  `R1` result. The shared path holds the decompressed input in memory (1 GiB
+  cap) rather than streaming; the default path remains streaming.
+- The slice uses `FhCore.load()` (the jar's build-time precompiled Chicory
+  module). It does **not** use the runtime compiled-mode `new FhCore(module,
+  true)` cache path implicated in FAIR-bioHeaders-Tools #338; this repository
+  makes no claim about that compiled-mode behavior and leaves ownership with
+  the engine repository.
+
+### Evidence measured locally (2026-12-18, JDK 17.0.21.1)
+
+Fixtures pinned under `src/test/resources/shared-engine/` and re-digested by
+`SharedEngineTest`: `fasta-lf.fhr.fasta` 581 B
+`efef6823d5418b62b927a11e063f5b37d6b75dd5bf26ef1dfd31daa1c7ff3395`;
+`mismatch.fhr.fasta` 581 B
+`f2c23b4d684aad4fddfd75e9a2a27571c85049f3e998430b7d8ad22f25fc42b0`;
+`malformed.fhr.fasta` 51 B
+`941f4ac57fb884a03896bc64de12808785c7704ff4af080382464d2495b6cdd4`;
+`unsupported.fhr.fasta` 581 B
+`bb077a476127a0d23380f8e5500b4e90357ea4a6711568e1d2898d065e5c7ada`;
+`no-header.fasta` 8 B
+`1ed4d0cd44166d3cc0c7b17b8efe29145b5d82980fdbe16b75f38cf61bf734d5`;
+`gzip-valid.fasta.gz` 367 B
+`d481102ab006de821fbbf057ed168bb0b2556a7750ce9c820677e03db1c707e0`.
+
+Observed shared-engine behavior (parity probe and `SharedEngineTest`):
+
+- valid FASTA (`fasta-lf.fhr.fasta`): `VALID`, no issues, stated = computed =
+  `Z1p/siczUlN/N+lDB5Kg6vFRrztGErgLw9H4MfVfZeU=`; metadata/checksums identical
+  to the default reader for that record;
+- checksum mismatch: `INVALID`, one `R3` error with shared-engine wording
+  `Checksum verification failed` (the default reader keeps its historical
+  wording), stated/computed digests preserved;
+- malformed header: `INVALID`, `YAML.syntax` and `R2` diagnostics, no exception;
+- unsupported schema version `v9.9.9`: `UNSUPPORTED_VERSION`, `V4` and `R3`
+  diagnostics (the engine bundle lists schemas through `v0.8.0`; this is the
+  engine's bundle at the pinned spec commit, not a Java contract adoption);
+- no header / empty bytes: `INVALID`, `INPUT.no-header`;
+- gzip FASTA via `verifyFile`: `VALID` with the same checksum; truncated gzip:
+  structured `R1` `INVALID`;
+- GFA/GFF3, parent links and draft-lane options: structured `engine` errors
+  without metadata or fallback;
+- input byte arrays and files are unchanged by verification;
+- engine handles are closed per call (`engine.close()` makes subsequent use
+  throw `FhException` `invalid-handle` code 2; double close is safe); the
+  Chicory per-instance worker thread is a daemon owned by the engine host and
+  exits after its idle timeout.
+
+Test counts: released job **374** (shared-engine tests + CLI/options coverage
+included; 0 failures, 0 skipped; pinned spec `v0.6.0`), draft job **298**
+(unchanged; 0 failures, 0 skipped; pinned FHT `86438f21…` / FHGM `06176262…`).
+Commands run:
+
+```bash
+sh scripts/install-core-wasm.sh
+./mvnw -B -ntp clean test -DexcludedGroups=draft -Dfh.spec.dir=<spec-v0.6.0>
+./mvnw -B -ntp clean test -Dgroups=draft \
+  -Dfh.fht.dir=<FHT-86438f21>/conformance \
+  -Dfh.fhgm.dir=<FHGM-06176262>/development/conformance
+sh .github/scripts/assert-reports.sh 374
+sh .github/scripts/assert-reports.sh 288
+```
+
+One bounded single-run observation, **not a parity or leak claim**: on
+2026-12-18 Homebrew OpenJDK 17.0.21.1 (macOS/aarch64), using the packaged jar
+and `BioHeaders`/`Options.builder().enableSharedEngine(true).build()` with
+`verify(byte[], Kind.FASTA)` on `fasta-lf.fhr.fasta` (581 B) and a fresh reader
+and engine per call, the first call in a fresh JVM took 9,073 ms; after 50
+warm-up calls, 200 measured calls ranged 162-2,073 ms, median 512 ms, p95
+1,363 ms, mean 601 ms. After explicit GC, used heap was 2.47 MiB before the
+call, 8.68 MiB after the first call and 8.71 MiB after the 200 calls; 7 live
+daemon `fhcore-wasm` worker threads were observed immediately after the rapid
+loop, consistent with the host's idle-reaper window. Not measured: a warm or
+reused engine instance, peak RSS/off-heap/allocation churn, sustained load,
+other fixtures/JDKs/platforms/containers, or a default-reader comparison. The
+per-call wrapper creates and closes an engine handle, so these figures are
+overhead observations for this slice, not a performance comparison.
+
+Not qualified by this slice: Maven Central publication, release signing,
+non-FASTA containers, parent-link checks, draft-lane option forwarding, shared
+path streaming, contract adoption, performance-parity claims, or compiled-mode
+`new FhCore(module, true)` (Tools #338). JDK 17.0.21.1 was measured locally for released and draft suites (plus
+27.0.1.1 for the released suite); CI keeps the Java 17/21 matrix.

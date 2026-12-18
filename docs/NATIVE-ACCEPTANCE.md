@@ -1,10 +1,20 @@
 # Native acceptance
 
-Status date: **2026-11-15** (draft-suite re-pin; guard counts and pinned suite
-refs moved with it). This file is the acceptance statement for
-FAIR-bioHeaders-Tools-Java#3: what the primary job runs, how to reproduce it
-exactly, which guards can make it fail, and what "native" means here as a checked
-property rather than an intention.
+Status date: **2026-12-18** (shared Rust Wasm engine opt-in slice added; guard
+counts and the local measurement refreshed with it), following the
+**2026-11-15** draft-suite re-pin. This file is the acceptance statement for
+FAIR-bioHeaders-Tools-Java#3: what the primary jobs run, how to reproduce them
+exactly, which guards can make them fail, and what "native" means here as a
+checked property rather than an intention.
+
+> **2026-12-18 note.** The opt-in shared-engine slice runs the shared Rust
+> engine Wasm module through its pure-Java Chicory host
+> (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.9.0`), installed from
+> the official `core-v0.9.0` release after SHA-256 verification because Maven
+> Central publication is pending. It adds no native library, no JNI and no
+> foreign interpreter; the default path and the native Java reader are
+> unchanged. The engine host's compiled mode (`new FhCore(module, true)`) is
+> not used or claimed (Tools #338).
 
 ## The rule this satisfies
 
@@ -27,14 +37,23 @@ equivalence chain, the R12 `portable_plain_tag` table) were each produced **once
 outside CI**, by calling the released toolkit; the values they produced are
 committed as expectations here, so no CI run depends on them, and no CI job
 installs or invokes Python. That is what makes them supplemental rather than
-load-bearing.
+load-bearing. Likewise the shared-engine slice consumes a pinned, digest-verified
+WebAssembly artifact through a pure-Java host; it does not add another
+implementation, a subprocess or a native library, and remains opt-in while the
+default reader and its golden stay native Java.
 
 ## Exact commands
 
 Everything below runs from the repository root. The Maven wrapper is pinned to
-Apache Maven 3.9.11; Java 17 is the baseline.
+Apache Maven 3.9.11; Java 17 is the baseline. Run the verified artifact install
+first: `fair-bioheaders-core-wasm:0.9.0` is not yet on Maven Central.
 
 ```bash
+# 0. Install and SHA-256-verify the pinned shared-engine artifact (official
+#    core-v0.9.0 release jar/POM) into ~/.m2/repository.
+sh scripts/install-core-wasm.sh
+#    MAVEN_LOCAL_REPO=/path/to/repo overrides the local repository location.
+
 # 1. Released-contract acceptance (the primary job). No draft tests.
 git -C .. clone https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification spec-v0.6.0
 git -C spec-v0.6.0 checkout v0.6.0
@@ -53,7 +72,7 @@ git -C fhgm-pin checkout 06176262f9824f26d974a15d8feeebde1fbeb0a8
 ./mvnw -B -ntp test -Dfh.spec.dir=/path/to/FAIR-bioHeaders-Specification
 
 # 4. The reports guard, exactly as CI runs it.
-sh .github/scripts/assert-reports.sh 318          # released job
+sh .github/scripts/assert-reports.sh 374          # released job
 sh .github/scripts/assert-reports.sh 288   # draft job (bound marked '# guard-bound: draft' in build.yml)
 #   Maven alone is NOT the enforcement: a drifted checkout yields skips and BUILD SUCCESS.
 #   This guard is the step that rejects skips, alongside the receipt greps in build.yml.
@@ -100,10 +119,13 @@ run is reported as not tested, not as supported.
 | default-behavior receipt | `build.yml` | `target/default-behavior-golden.properties` is missing, or `vectorsCompared≠228`, `documentsCompared≠47`, `selectionCasesCompared≠304`, `kindsCompared≠18` |
 | golden equality | `DefaultBehaviorGoldenTest` | the recomputed fingerprint differs by even one byte from the golden generated from commit `237da6c` |
 | acceptance ledger | `AcceptanceLedgerTest` + `build.yml` | the shared manifest is not 291 vectors, the run set is not 228, anything fails, or a format is not run without a declared reason |
-| report guard | `.github/scripts/assert-reports.sh` | no report directory, no `TEST-*.xml`, a class that executed 0 tests, any skip, any failure/error, or an aggregate below the job's bound. Machine-readable bounds row: guard-bound: released=318, measured=352; guard-bound: draft=288, measured=298 (measured pair dated 2026-11-19, JDK 17, pinned spec `v0.6.0` and draft checkouts `86438f21`/`06176262`). The bounds are single-sourced at the `# guard-bound:`-marked invocations in `build.yml`; `ReportBoundConsistencyTest` fails if the workflow and this row ever disagree, or if a floor rises above its own measurement. |
+| report guard | `.github/scripts/assert-reports.sh` | no report directory, no `TEST-*.xml`, a class that executed 0 tests, any skip, any failure/error, or an aggregate below the job's bound. Machine-readable bounds row: guard-bound: released=374, measured=374; guard-bound: draft=288, measured=298 (measured released pair dated 2026-12-18, JDK 17.0.21.1, pinned spec `v0.6.0`; draft pair dated 2026-11-19 on checkouts `86438f21`/`06176262` and unchanged by the shared-engine slice). The bounds are single-sourced at the `# guard-bound:`-marked invocations in `build.yml`; `ReportBoundConsistencyTest` fails if the workflow and this row ever disagree, or if a floor rises above its own measurement. |
+| shared-engine artifact/provenance | `SharedEngineTest` | the installed `fair-bioheaders-core-wasm` jar, embedded module, engine info/provenance or pinned fixture digests differ from `SharedEngine` constants and `docs/STATUS.md`; or default routing changes |
+| shared-engine slice boundary | `SharedEngineTest`, `CliTest` | non-FASTA kinds, parent links or draft-lane options silently fall back instead of returning structured `engine` errors; or input bytes/files are mutated |
+| shared-engine cleanup | `SharedEngineTest` | engine close does not invalidate its handle (`invalid-handle` code 2) or double close throws; or `fhcore-wasm` worker threads are not daemon threads |
 | draft receipts | `draft-vectors` job | FHT ran/passed ≠ 82, FHGM ran/passed ≠ 62, a recorded contract, transport-overlay or suite pin that differs from the registry's, or a missing `gff3Layer=skipped` statement in the FHGM receipt |
 | draft byte identity | `DraftHarness`, `FhgmHarness`, `DraftProvenanceTest` | a checkout whose `fht.json`, `fhgm-model.schema.json`, `fhgm-draft.schema.json` or suite manifest differs from the registry pins, or a shipped copy that differs from its own recorded SHA-256 |
-| native purity | `NativePurityTest` | any source uses `ProcessBuilder`, `Runtime.getRuntime`, `javax.script`/`ScriptEngine`, `System.load`/`loadLibrary`, `LibraryLoader`, or a Python bridge; or the test classpath holds a jar outside the documented set; or a foreign project file (`requirements.txt`, `pyproject.toml`, `package.json`, `DESCRIPTION`, `Project.toml`, `.venv`, …) appears in the tree |
+| native purity | `NativePurityTest` | any source uses `ProcessBuilder`, `Runtime.getRuntime`, `javax.script`/`ScriptEngine`, `System.load`/`loadLibrary`, `LibraryLoader`, or a Python bridge; or the test classpath holds a jar outside the documented set (`fair-bioheaders-core-wasm`, Chicory, ASM and the historical dependencies); or a foreign project file (`requirements.txt`, `pyproject.toml`, `package.json`, `DESCRIPTION`, `Project.toml`, `.venv`, …) appears in the tree |
 | build wiring | `build.yml` | `pom.xml` names an interpreter/exec/foreign plugin, or a foreign project file exists in the tree |
 | pin freshness | `draft-pin-freshness` (advisory) | FHT-Specification's live raw-main bytes no longer match the recorded pin (a deliberate re-pin is then required); the step first proves its own probe by checking that a nonsense path returns 404 |
 
@@ -130,7 +152,10 @@ It does not make FHT or FHGM supported. Draft evidence runs in its own labelled
 job and is reported separately; `docs/CAPABILITY-MATRIX.md` is the capability
 statement, including the 63 shared vectors this library does not run, the FHGM
 `gff3` feature layer it skips by design and the FHGM 1.2 matrix lane
-(`development/conformance/base_matrix.json`) it does not run. Acceptance for the
-released types remains the shared
-language-neutral manifest, not a per-language suite: this repository adds no
-normative vectors of its own.
+(`development/conformance/base_matrix.json`) it does not run. The 2026-12-18
+shared-engine slice is likewise an opt-in FASTA verification path, not a new
+default engine, contract adoption, release or Maven Central publication. Native
+acceptance does not claim compiled-mode `new FhCore(module, true)` behavior
+(Tools #338) or shared-path streaming. Acceptance for the released types remains
+the shared language-neutral manifest, not a per-language suite: this repository
+adds no normative vectors of its own.

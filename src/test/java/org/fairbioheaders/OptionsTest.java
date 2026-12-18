@@ -25,15 +25,56 @@ class OptionsTest {
     @AfterEach
     void clearProperty() {
         System.clearProperty(Options.DRAFT_PROPERTY);
+        System.clearProperty(Options.SHARED_ENGINE_PROPERTY);
     }
 
     @Test
     void defaultsAreReleasedContractsOnly() {
         Options options = Options.defaults();
         assertFalse(options.draftContractsEnabled());
+        assertFalse(options.sharedEngineEnabled());
         assertFalse(options.draftEnabled("FHT"));
         assertFalse(options.draftEnabled("FHGM"));
         assertTrue(options.draftSelection().isEmpty());
+    }
+
+    @Test
+    void sharedEngineIsItsOwnOptInKnobIndependentOfDrafts() {
+        Options sharedOnly = Options.builder().enableSharedEngine(true).build();
+        assertTrue(sharedOnly.sharedEngineEnabled());
+        assertFalse(sharedOnly.draftContractsEnabled());
+        assertEquals("Options{draftContracts=false, sharedEngine=true}", sharedOnly.toString());
+
+        Options draftsOnly = Options.builder().enableDraftContracts(true).build();
+        assertFalse(draftsOnly.sharedEngineEnabled());
+        assertTrue(draftsOnly.draftContractsEnabled());
+
+        Options both = Options.builder().enableSharedEngine(true).enableDraftContracts(true).build();
+        assertTrue(both.sharedEngineEnabled());
+        assertTrue(both.draftContractsEnabled());
+
+        Options explicitOff = Options.builder().enableSharedEngine(false).build();
+        assertFalse(explicitOff.sharedEngineEnabled());
+    }
+
+    @Test
+    void sharedEngineSystemPropertyOptsInAndBuilderOptOutWins() {
+        if (System.getenv(Options.SHARED_ENGINE_ENVIRONMENT) != null) {
+            return; // the fallback chain below assumes a clean environment
+        }
+        for (String truth : List.of("1", "true", "TRUE", " yes ", "On")) {
+            System.setProperty(Options.SHARED_ENGINE_PROPERTY, truth);
+            assertTrue(Options.fromEnvironment().sharedEngineEnabled(), truth);
+        }
+        for (String falsey : List.of("", "  ", "0", "no", "off", "banana")) {
+            System.setProperty(Options.SHARED_ENGINE_PROPERTY, falsey);
+            assertFalse(Options.fromEnvironment().sharedEngineEnabled(), "[" + falsey + "]");
+        }
+        System.setProperty(Options.SHARED_ENGINE_PROPERTY, "1");
+        assertFalse(Options.builder().enableSharedEngine(false).build().sharedEngineEnabled(),
+            "a value set on the builder wins over the environment");
+        assertFalse(Options.defaults().sharedEngineEnabled(),
+            "Options.defaults() is the fixed released-contract default, not an environment read");
     }
 
     @Test

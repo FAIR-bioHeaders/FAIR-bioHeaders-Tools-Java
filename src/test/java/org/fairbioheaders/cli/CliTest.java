@@ -50,6 +50,55 @@ class CliTest {
         }
     }
 
+    private static byte[] sharedFixture(String name) {
+        try (var in = CliTest.class.getResourceAsStream("/shared-engine/" + name)) {
+            if (in == null) {
+                throw new IllegalStateException("missing test fixture " + name);
+            }
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void theSharedEngineFlagOptsIntoTheFastaSliceAndPrintsItsBoundary(@TempDir Path dir) {
+        byte[] valid = sharedFixture("fasta-lf.fhr.fasta");
+        Path good = write(dir, "good.fhr.fasta", valid);
+        Result opted = run("verify", "--shared-engine", good.toString());
+        assertEquals(0, opted.code(), opted.out());
+        assertTrue(opted.out().contains("shared-engine FASTA slice is ON"), opted.out());
+        assertTrue(opted.out().contains("checksum verified; metadata valid"), opted.out());
+        assertTrue(opted.out().contains("Z1p/siczUlN/N+lDB5Kg6vFRrztGErgLw9H4MfVfZeU="), opted.out());
+        assertFalse(opted.out().contains("[engine]"), opted.out());
+
+        Result plain = run("verify", good.toString());
+        assertEquals(0, plain.code(), plain.out());
+        assertFalse(plain.out().contains("shared-engine FASTA slice is ON"), plain.out());
+
+        Path bad = write(dir, "bad.fhr.fasta", sharedFixture("mismatch.fhr.fasta"));
+        Result mismatch = run("verify", "--shared-engine", bad.toString());
+        assertEquals(1, mismatch.code(), mismatch.out());
+        assertTrue(mismatch.out().contains("[R3] Checksum verification failed"), mismatch.out());
+
+        Path gfa = write(dir, "genome.gfa", valid);
+        Result rejected = run("verify", "--shared-engine", gfa.toString());
+        assertEquals(1, rejected.code(), rejected.out());
+        assertTrue(rejected.out().contains("[engine]"), rejected.out());
+        assertTrue(rejected.out().contains("does not handle GFA"), rejected.out());
+        assertFalse(rejected.out().contains("checksum verified"), rejected.out());
+
+        Result draftRejected = run("verify", "--shared-engine", "--experimental-drafts",
+            good.toString());
+        assertEquals(1, draftRejected.code(), draftRejected.out());
+        assertTrue(draftRejected.out().contains("[engine]"), draftRejected.out());
+        assertTrue(draftRejected.out().contains("draft-lane"), draftRejected.out());
+
+        Result help = run("--help");
+        assertEquals(0, help.code(), help.out());
+        assertTrue(help.out().contains("--shared-engine"), help.out());
+    }
+
     @Test
     void equalSignsDoNotTurnAnOrdinaryParentPathIntoAChecksumArgument() {
         String plain = "./" + "x".repeat(41) + "==parent.fhr.fasta";

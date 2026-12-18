@@ -65,6 +65,15 @@ class NativePurityTest {
     /** Exactly the artifacts docs/DEPENDENCIES.md records, plus this project and the JDK. */
     private static final List<String> ALLOWED_ARTIFACTS = List.of(
         "fair-bioheaders-java",
+        "fair-bioheaders-core-wasm",
+        "runtime",
+        "compiler",
+        "wasm",
+        "asm",
+        "asm-commons",
+        "asm-tree",
+        "asm-analysis",
+        "asm-util",
         "json-schema-validator",
         "snakeyaml",
         "jackson-databind",
@@ -147,7 +156,8 @@ class NativePurityTest {
         assertTrue(unexpected.isEmpty(),
             () -> "undocumented artifact on the acceptance classpath (add it to"
                 + " docs/DEPENDENCIES.md with its license, or remove the dependency): " + unexpected);
-        assertTrue(seen.contains("json-schema-validator") && seen.contains("snakeyaml"),
+        assertTrue(seen.contains("json-schema-validator") && seen.contains("snakeyaml")
+                && seen.contains("fair-bioheaders-core-wasm"),
             "the positive control: the declared dependencies must actually be present, got " + seen);
     }
 

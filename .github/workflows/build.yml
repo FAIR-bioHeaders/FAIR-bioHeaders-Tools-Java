@@ -36,6 +36,13 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
 
+      # The shared Rust Wasm engine JVM host (fair-bioheaders-core-wasm 0.9.0)
+      # is built and attested by FAIR-bioHeaders-Tools release core-v0.9.0;
+      # Maven Central publication is pending, so install and digest-verify the
+      # exact release artifact before Maven resolves dependencies.
+      - name: Install and verify pinned shared engine artifact
+        run: sh scripts/install-core-wasm.sh
+
       # Acceptance comes from the shared, language-neutral conformance suite; pinned to the
       # released tag whose manifest this library's results were recorded against (docs/STATUS.md).
       # Bump deliberately with a schema release, never as drive-by drift.
@@ -119,7 +126,7 @@ jobs:
       - name: Assert nothing was skipped and no report is empty
         run: |
           # Zero-test and skip guards: a green build with a quiet skip is not acceptance.
-          sh .github/scripts/assert-reports.sh 318  # guard-bound: released
+          sh .github/scripts/assert-reports.sh 374  # guard-bound: released
 
       # The ledger is the completeness claim: all 291 shared vectors accounted for, 228 run here,
       # 63 declared not-run with a reason each. A stale declared count fails the build.
@@ -167,6 +174,8 @@ jobs:
           jar=target/fair-bioheaders-java-0.1.0-SNAPSHOT.jar
           java -jar "$jar" version
           java -jar "$jar" verify fair-bioheaders-specification/conformance/valid/fasta-lf.fhr.fasta
+          java -jar "$jar" verify --shared-engine \
+            fair-bioheaders-specification/conformance/valid/fasta-lf.fhr.fasta
 
       - name: Upload native test reports
         if: always()
@@ -195,6 +204,9 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+
+      - name: Install and verify pinned shared engine artifact
+        run: sh scripts/install-core-wasm.sh
 
       # The suite revision the registry pins (schemas/bundled.json drafts entry "suiteCommit").
       # The contract bytes themselves are inside this jar and re-digest-checked at run time, so a

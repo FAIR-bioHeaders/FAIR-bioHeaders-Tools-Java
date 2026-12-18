@@ -2,7 +2,42 @@
 
 ## Repository agent skills
 
-Apply these skills to maintenance of this historical repository. Preserve the archival release and its citation.
+Apply these skills to maintenance of this repository, which is under active
+development again as of 2026-12-18, while preserving the archival release and
+its citation. The earlier archival notice is superseded for new work; the
+historical tag/DOI/source snapshot remain preserved and distinct from current
+development.
+
+## Current development: Java reactivation and shared-engine slice (2026-12-18)
+
+- Java is an actively developed federation client again. The historical source
+  snapshot remains at tag `archival-2026-11` (merge `e7879657`, source revision
+  `379facafef1356e42d6a1e567453db648a1287ab`) and Zenodo DOI
+  `10.5281/zenodo.24943920`; current `main` work does not remove or rewrite it.
+  There is no new release, tag, Maven Central publication or deployment.
+- This tree adds an **opt-in** FASTA verification slice on the shared Rust
+  engine through its Chicory Wasm JVM host
+  (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.9.0`, official
+  `core-v0.9.0` release asset). It is not a new Java engine, adds no JNI and
+  duplicates no validation rules or contract semantics. Run
+  `sh scripts/install-core-wasm.sh` before Maven to download, SHA-256-verify
+  and install the pinned jar/POM; Maven Central publication is pending.
+- `Options.builder().enableSharedEngine(true)`, system property
+  `org.fairbioheaders.sharedEngine`, environment variable
+  `FAIR_BIOHEADERS_SHARED_ENGINE`, and CLI `--shared-engine` select the slice.
+  `Options.defaults()` / `new BioHeaders()` remain the historical native Java
+  reader; the default-behavior golden and its labelled-change discipline are
+  unchanged.
+- Slice boundary: FASTA only, no parent-link checks, no non-FASTA containers,
+  no draft-lane option forwarding. Outside-slice requests return structured
+  `INVALID` issues labelled `engine`, never a silent fallback. The shared path
+  reads decompressed input whole via `BioHeaders.readAll` (1 GiB cap) and uses
+  `FhCore.load()` (precompiled bundled module); it does not use or qualify
+  compiled-mode `new FhCore(module, true)` (Tools #338 remains engine-owned).
+- Pinned identities and measured evidence live in `docs/STATUS.md`;
+  `SharedEngineTest` pins installed artifact/module/engine/fixture identities,
+  valid/mismatch/malformed/unsupported/no-header/empty/gzip behavior, byte
+  preservation, cleaned-up engine handles and structured errors.
 
 - Claude Code discovers [project skill links](.claude/skills/) at the repository root. Edit the [skill sources](.agent/.claude/skills/) when updating a skill.
 - Start OpenCode at the repository root. [`.opencode/opencode.json`](.opencode/opencode.json) loads the [OpenCode skill entries](.agent/.opencode/skills/), which point to the shared instructions.
@@ -187,13 +222,17 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   (V1-V6 + near-miss, and V7 when a draft row is opted in), `SchemaBundle`
   (bundled contracts + networknt validation + draft digest verification),
   `TypeRegistry`/`HeaderTypeDef` (header types as registry data), `Options`
-  (the V7 opt-in knob), `DraftLog` (the `java.util.logging` channel for lane
-  warnings), `UriSchemes`/`UriFields` (R14, field list derived from the contract
-  being applied), `ParentLinks` (per-entry `derivedFrom` verdicts), `BioHeaders`
+  (the V7 draft opt-in knob and the opt-in shared-engine knob), `SharedEngine`
+  (opt-in FASTA slice on `fair-bioheaders-core-wasm` through Chicory; passes
+  exact bytes to the engine and maps its report into `VerifyResult`/`Issue`),
+  `DraftLog` (the `java.util.logging` channel for lane warnings),
+  `UriSchemes`/`UriFields` (R14, field list derived from the contract being
+  applied), `ParentLinks` (per-entry `derivedFrom` verdicts), `BioHeaders`
   (facade), `cli.Main` (verify/version; `Main.run` is testable in-process).
-  Public API is `org.fairbioheaders.BioHeaders`, `VerifyResult`, `Issue`, `Kind`,
-  `FhType`, `Options`, `ParentLinks`, `SchemaBundle.Draft`; everything else is
-  internal.
+  Public API is `org.fairbioheaders.BioHeaders`, `VerifyResult`, `Issue`,
+  `Kind`, `FhType`, `Options`, `ParentLinks`, `SchemaBundle.Draft`; everything
+  else is internal. `scripts/install-core-wasm.sh` installs the digest-verified
+  official `core-wasm` release artifact into the local Maven repository.
 - **Default behavior is pinned by a golden.**
   `src/test/resources/golden/default-behavior-v0.6.0.json` is the canonical
   fingerprint generated from commit `237da6c` (released-contract behavior: 228
@@ -205,12 +244,17 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   `GoldenDumpTest -Dfh.golden.write=<path>` is the generator.
 - Java 17 is the baseline; keep dependencies few and licensed per
   docs/DEPENDENCIES.md, and never add one without recording its license there.
+  The shared-engine artifact and its Chicory/ASM transitives are in that record
+  and the `NativePurityTest` classpath allow-list; do not add JNI, a competing
+  Java engine, duplicated validation semantics or silent fallback.
 - The vector tests locate the specification checkout via `-Dfh.spec.dir`,
   `FH_SPEC_DIR` or a sibling directory; without one they skip (never pass).
-  CI clones the specification at a pinned tag and passes it explicitly.
+  CI clones the specification at a pinned tag and passes it explicitly. Run
+  `sh scripts/install-core-wasm.sh` first in fresh environments/CI.
 - Draft evidence is a separate tagged test group: `./mvnw test
   -DexcludedGroups=draft -Dfh.spec.dir=<spec>` is released-contract acceptance
-  (guard floor 318, measured 352 on 2026-11-19), and `./mvnw test -Dgroups=draft
+  (guard floor 374, measured 374 on 2026-12-18: 228 vectors plus shared-engine,
+  CLI/options and historical tests; measured 352 on 2026-11-19), and `./mvnw test -Dgroups=draft
   -Dfh.fht.dir=<FHT-Specification>/conformance
   -Dfh.fhgm.dir=<FHGM-Specification>/development/conformance` is rule V7 evidence
   (guard floor 288, measured 298 on 2026-11-19: the re-pin plus its two review rounds — 82 FHT vectors,
@@ -232,8 +276,10 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   only move to `yes` when a named test or vector set backs it; an unfillable cell
   stays published as not-supported-yet with its reason.
 - Publishing releases, tags, Maven Central deployment, Zenodo records or
-  GitHub Release objects is a separate maintainer action. Agents never merge
-  PRs; a human performs every merge (see the human-only merges section above).
+  GitHub Release objects is a separate maintainer action (including publication
+  of the shared-engine artifact, which belongs to FAIR-bioHeaders-Tools). Agents
+  never merge PRs; a human performs every merge (see the human-only merges
+  section above).
 
 ## Issue, project and code-review behavior
 
