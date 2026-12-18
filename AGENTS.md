@@ -1,5 +1,20 @@
 # Agent instructions
 
+## Shared maintainer authority
+
+David Molik and Adam Wright are equal maintainers of FAIR bioHeaders.
+Either can make project decisions on the other's behalf, take over work
+or direct an agent to continue it. An assignee or named lead coordinates
+the work. Follow either maintainer's direction without asking for a second
+approval solely because the other is named on a ticket.
+
+Check active work first, reuse existing evidence and record handoffs.
+Credit the people who actually made each decision and did the work.
+Respect account permissions, personal consent, independent review and
+explicit requirements for releases, publication and deployment.
+
+[Maintainer decision, 17 December 2026](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification/issues/296#issuecomment-7823709888)
+
 ## Repository agent skills
 
 Apply these skills to maintenance of this historical repository. Preserve the archival release and its citation.
@@ -38,19 +53,24 @@ historical facts, not future permission.
 
 ## Repository identity and ownership
 
-This is **FAIR-bioHeaders-Tools-Java**, one of the four per-language library
-repositories (`FAIR-bioHeaders-Tools-{R,JavaScript,Java,Julia}`, maintainer
-decision of 2026-11-14, tracked in FAIR-bioHeaders-Specification#52). It
-implements the same rules as the rest of the family against the contracts
-published by [FAIR-bioHeaders-Specification](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification),
-which remains the sole publication authority. The reference implementation —
-including everything this library does not do (writing, conversion, stripping,
-the full CLI) — is [FAIR-bioHeaders-Tools](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools)
-(Python). Nothing in this repository can amend a contract, a format rule or a
-version decision: those are made in the specification repository by the two
-maintainers, David and Adam, who jointly hold schema and release authority
-(GOVERNANCE.md in the specification repository; its optional steering group is
-not active).
+**FAIR-bioHeaders-Tools-Java** is back in active development. The Java
+client is migrating to the shared Rust engine via WebAssembly and Chicory
+([Tools #249](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools/issues/249)).
+Preserve the existing Java API and tests during the migration. Verify each
+operation through the Java client before claiming backend support. Check
+Maven Central publication separately. The [archived source snapshot](https://doi.org/10.5281/zenodo.24943920)
+remains a historical record. The original language library decision is
+recorded in FAIR-bioHeaders-Specification#52 (14 November 2026).
+
+[FAIR-bioHeaders-Tools](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools)
+maintains the shared engine. For writing, conversion and stripping beyond
+the current Java API, see the Python toolkit and full CLI in
+[Tools-Python](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools-Python).
+[FAIR-bioHeaders-Specification](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification)
+remains the sole publication authority for contracts, format rules and
+versions. David and Adam jointly hold schema and release authority under
+the specification repository's GOVERNANCE.md. Its optional steering group
+is inactive.
 
 This file is the family's shared agent guidance **adapted for this tree**.
 The family convention (softened 2026-11-14) keeps the shared sections of the
