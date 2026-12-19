@@ -109,6 +109,20 @@ public final class BioHeaders {
      */
     public VerifyResult verifyFile(Path file, ParentLinks.ParentSource parents) throws IOException {
         Kind kind = kindFor(file.getFileName().toString());
+        if (options.sharedEngineEnabled()) {
+            VerifyResult rejection = SharedEngine.preflight(kind, parents, options);
+            if (rejection != null) {
+                return rejection;
+            }
+            byte[] data;
+            try {
+                data = readAll(file);
+            } catch (Gunzip.FormatException e) {
+                return new VerifyResult(VerifyResult.Status.INVALID, null, null, null,
+                    List.of(Issue.error("R1", "invalid gzip input: " + e.getMessage())));
+            }
+            return SharedEngine.verify(data, kind, null, options);
+        }
         try (InputStream in = open(file)) {
             return verify(() -> HeaderScan.of(kind, in), kind, parents);
         }
@@ -143,6 +157,9 @@ public final class BioHeaders {
      * rule C3.
      */
     public VerifyResult verify(byte[] data, Kind kind, ParentLinks.ParentSource parents) {
+        if (options.sharedEngineEnabled()) {
+            return SharedEngine.verify(data, kind, parents, options);
+        }
         try {
             return verify(() -> HeaderScan.of(kind, data), kind, parents);
         } catch (IOException e) {

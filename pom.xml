@@ -37,9 +37,18 @@
     <version.json-schema-validator>3.0.9</version.json-schema-validator>
     <version.snakeyaml>2.7</version.snakeyaml>
     <version.junit>5.11.4</version.junit>
+    <!-- Shared Rust engine Wasm JVM host; release core-v0.9.0. Maven Central
+         publication is pending, so scripts/install-core-wasm.sh installs and
+         digest-verifies this exact artifact into the local repository first. -->
+    <version.core-wasm>0.9.0</version.core-wasm>
   </properties>
 
   <dependencies>
+    <dependency>
+      <groupId>io.github.fair-bioheaders</groupId>
+      <artifactId>fair-bioheaders-core-wasm</artifactId>
+      <version>${version.core-wasm}</version>
+    </dependency>
     <dependency>
       <groupId>com.networknt</groupId>
       <artifactId>json-schema-validator</artifactId>

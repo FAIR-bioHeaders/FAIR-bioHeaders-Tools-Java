@@ -45,14 +45,23 @@ public final class Options {
     /** Environment variable that opts in to the rule V7 draft lane. */
     public static final String DRAFT_ENVIRONMENT = "FAIR_BIOHEADERS_EXPERIMENTAL_DRAFTS";
 
+    /** Environment variable that opts in to the FASTA shared-engine verification slice. */
+    public static final String SHARED_ENGINE_ENVIRONMENT = "FAIR_BIOHEADERS_SHARED_ENGINE";
+
+    /** System property that opts in to the FASTA shared-engine verification slice. */
+    public static final String SHARED_ENGINE_PROPERTY = "org.fairbioheaders.sharedEngine";
+
     /** The same truth set the reference toolkit accepts for its draft opt-in. */
     private static final Set<String> TRUTHY = Set.of("1", "true", "yes", "on");
 
     private final boolean draftContractsEnabled;
     private final Set<String> draftSelection;
+    private final boolean sharedEngineEnabled;
 
-    private Options(boolean draftContractsEnabled, Collection<String> draftSelection) {
+    private Options(boolean draftContractsEnabled, Collection<String> draftSelection,
+                    boolean sharedEngineEnabled) {
         this.draftContractsEnabled = draftContractsEnabled;
+        this.sharedEngineEnabled = sharedEngineEnabled;
         Set<String> names = new LinkedHashSet<>();
         for (String name : draftSelection) {
             names.add(name.toUpperCase(Locale.ROOT));
@@ -60,9 +69,9 @@ public final class Options {
         this.draftSelection = Set.copyOf(names);
     }
 
-    /** The published released-contract behavior: no draft lane, no parent links. */
+    /** The published released-contract behavior: no draft lane, no shared engine, no parent links. */
     public static Options defaults() {
-        return new Options(false, List.of());
+        return new Options(false, List.of(), false);
     }
 
     public static Builder builder() {
@@ -81,6 +90,15 @@ public final class Options {
     /** Whether any draft contract may be recognised (rule V7, explicit opt-in). */
     public boolean draftContractsEnabled() {
         return draftContractsEnabled;
+    }
+
+    /**
+     * Whether FASTA verification uses the opt-in shared Rust WebAssembly engine through
+     * Chicory. The default is false and keeps the historical Java reader's behavior; this slice
+     * does not handle non-FASTA containers, parent links or draft-lane options.
+     */
+    public boolean sharedEngineEnabled() {
+        return sharedEngineEnabled;
     }
 
     /**
@@ -103,7 +121,8 @@ public final class Options {
     @Override
     public String toString() {
         return "Options{draftContracts=" + draftContractsEnabled
-            + (draftSelection.isEmpty() ? "" : ", drafts=" + draftSelection) + "}";
+            + (draftSelection.isEmpty() ? "" : ", drafts=" + draftSelection)
+            + (sharedEngineEnabled ? ", sharedEngine=true" : "") + "}";
     }
 
     /** Fluent builder; {@link #build()} applies the environment fallbacks. */
@@ -111,6 +130,7 @@ public final class Options {
 
         private Boolean draftContracts;
         private final Set<String> drafts = new LinkedHashSet<>();
+        private Boolean sharedEngine;
 
         private Builder() {
         }
@@ -141,17 +161,29 @@ public final class Options {
             return this;
         }
 
-        public Options build() {
-            boolean enabled = draftContracts != null ? draftContracts : environmentOptIn();
-            return new Options(enabled, enabled ? drafts : Set.of());
+        /**
+         * Opt in (or explicitly out) of the shared Rust WebAssembly engine for the FASTA
+         * verification slice. The default false keeps the historical native Java reader.
+         */
+        public Builder enableSharedEngine(boolean enabled) {
+            this.sharedEngine = enabled;
+            return this;
         }
 
-        private static boolean environmentOptIn() {
-            String property = System.getProperty(DRAFT_PROPERTY);
+        public Options build() {
+            boolean enabled = draftContracts != null
+                ? draftContracts : environmentOptIn(DRAFT_PROPERTY, DRAFT_ENVIRONMENT);
+            boolean shared = sharedEngine != null
+                ? sharedEngine : environmentOptIn(SHARED_ENGINE_PROPERTY, SHARED_ENGINE_ENVIRONMENT);
+            return new Options(enabled, enabled ? drafts : Set.of(), shared);
+        }
+
+        private static boolean environmentOptIn(String propertyName, String environmentName) {
+            String property = System.getProperty(propertyName);
             if (property != null && !property.isBlank()) {
                 return TRUTHY.contains(property.strip().toLowerCase(Locale.ROOT));
             }
-            String env = System.getenv(DRAFT_ENVIRONMENT);
+            String env = System.getenv(environmentName);
             return env != null && TRUTHY.contains(env.strip().toLowerCase(Locale.ROOT));
         }
     }

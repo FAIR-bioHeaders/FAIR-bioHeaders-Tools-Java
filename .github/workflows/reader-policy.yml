@@ -22,5 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install and verify pinned shared engine artifact
+        run: sh scripts/install-core-wasm.sh
       - run: ./mvnw -B -ntp package -DskipTests
       - run: java -cp target/test-classes:target/fair-bioheaders-java-0.1.0-SNAPSHOT.jar org.fairbioheaders.ReaderPolicyRunner .policy/conformance/reader-policy

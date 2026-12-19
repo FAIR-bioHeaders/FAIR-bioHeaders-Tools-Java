@@ -1,6 +1,7 @@
 # Capability matrix: type × operation × serialization × contract version
 
-Status date: **2026-11-18** (round-13 coordinated draft re-pin). This is the honest
+Status date: **2026-12-18** (Java reactivated; opt-in shared-engine FASTA slice
+added), building on the **2026-11-18** round-13 coordinated draft re-pin. This is the honest
 capability statement of
 `fair-bioheaders-java`. It exists so that a gap is a named row rather than an
 inference, and so that no summary of "supports FHR, FHP, FHGFF3, FHT and FHGM"
@@ -147,12 +148,13 @@ Cells a reviewer should not have to guess about:
 
 * Released-contract acceptance: 228 of 291 shared vectors run; 63 declared
   not-run with reason 1 above.
-* Draft evidence, in the labelled `draft-vectors` job only (288 tests measured
-  2026-11-19 on the pinned baseline: 82 FHT vectors + 82 lane-off controls + 62 FHGM
+* Draft evidence, in the labelled `draft-vectors` job only (298 tests measured
+  2026-11-19 on the pinned baseline and unchanged on 2026-12-18: 82 FHT vectors
+  + 82 lane-off controls + 62 FHGM
   vectors + 10 FHGM rule tests + 16 FHGM verdict-precision tests + 16 FHGM
-  carrier-citation cells + 17 second-round review cases + 1 text-scope derivation test
-  + 2 ledgers = 288; released job
-  351, so 639 in total),
+  carrier-citation cells + 18 second-round review cases + 2 ledgers + 10 FHT
+  ECMA-whitespace cases = 298; released job
+  374 measured 2026-12-18, so 672 in total),
   each suite's receipt naming the contract commit and digest and the suite commit
   and manifest digest it measured. Neither count is added to the 291, and neither
   is a support claim; the FHGM figure scores the widened K4 semantics this library
@@ -161,3 +163,26 @@ Cells a reviewer should not have to guess about:
 * Every gap is a named row here with its reason. A missing capability is
   reported as missing; nothing is inferred from the library's class names, from
   the presence of a registry row, or from the reference toolkit's coverage.
+
+## 6. Opt-in shared Rust engine slice (2026-12-18)
+
+This is a separate opt-in path, not a change to the default matrix above.
+
+| cell | status | evidence and limits |
+| --- | --- | --- |
+| default verification path (`Options.defaults()` / `new BioHeaders()`) | unchanged `yes` | historical Java reader; golden `default-behavior-v0.6.0.json` unchanged |
+| shared Rust engine through Chicory, FASTA verification | `yes` (opt-in only) | `Options.builder().enableSharedEngine(true)`, `-Dorg.fairbioheaders.sharedEngine=1`, `FAIR_BIOHEADERS_SHARED_ENGINE=1`, CLI `--shared-engine`; `fair-bioheaders-core-wasm:0.9.0` from official `core-v0.9.0` release, digest-verified by `scripts/install-core-wasm.sh`; `SharedEngineTest` pins artifact/module/engine/fixture identities and valid/mismatch/malformed/unsupported/no-header/empty/gzip outcomes |
+| shared engine on non-FASTA containers (GFA/GFF3) | `no` (structured rejection) | `engine` error, no fallback; `SharedEngineTest`/`CliTest` |
+| shared engine with parent-link checks | `no` (structured rejection) | `engine` error, no fallback; `SharedEngineTest`/`CliTest` |
+| shared engine with draft-lane options | `no` (structured rejection) | `engine` error, no option forwarding; `SharedEngineTest`/`CliTest` |
+| shared-engine streaming path | `no` | shared slice reads decompressed bytes whole through `BioHeaders.readAll` (1 GiB cap); default path remains streaming |
+| shared-engine compiled runtime mode (`new FhCore(module, true)`) | not qualified / not used | slice uses `FhCore.load()`'s precompiled module; runtime compiled-mode cache is owned by Tools #338 |
+| Maven Central publication of `fair-bioheaders-core-wasm` | pending upstream | local install verified from official release asset only; this repository publishes nothing |
+
+The shared path validates with the engine's pinned bundle (spec commit
+`72cb46b98160ecc7a7f20ef579a6879d5030c40b`, engine `0.9.0`, ABI `0.7`, Wasm
+interface `0.10`, profile `python`), so its diagnostics/wording differ from the
+historical Java reader (for example `R3` "Checksum verification failed",
+`YAML.syntax`/`R2`, `INPUT.no-header`, and schema list through `v0.8.0` in a
+`V4` message). Valid FHR FASTA fixture metadata and checksums matched the
+default reader; the shared slice is not a contract adoption or a release.
