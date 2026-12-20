@@ -29,14 +29,14 @@ development.
   snapshot remains at tag `archival-2026-11` (merge `e7879657`, source revision
   `379facafef1356e42d6a1e567453db648a1287ab`) and Zenodo DOI
   `10.5281/zenodo.24943920`; current `main` work does not remove or rewrite it.
-  There is no new release, tag, Maven Central publication or deployment.
+  This client remains a local snapshot. Its engine dependency is on Central.
 - This tree adds an **opt-in** FASTA verification slice on the shared Rust
   engine through its Chicory Wasm JVM host
-  (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.9.0`, official
-  `core-v0.9.0` release asset). It is not a new Java engine, adds no JNI and
+  (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.10.0`, official
+  `core-v0.10.0` release asset). It is not a new Java engine, adds no JNI and
   duplicates no validation rules or contract semantics. Run
-  `sh scripts/install-core-wasm.sh` before Maven to download, SHA-256-verify
-  and install the pinned jar/POM; Maven Central publication is pending.
+  `sh scripts/verify-core-wasm.sh` to resolve the pinned Maven Central
+  dependency and verify the JAR and POM against the release hashes.
 - `Options.builder().enableSharedEngine(true)`, system property
   `org.fairbioheaders.sharedEngine`, environment variable
   `FAIR_BIOHEADERS_SHARED_ENGINE`, and CLI `--shared-engine` select the slice.
@@ -251,8 +251,8 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   (facade), `cli.Main` (verify/version; `Main.run` is testable in-process).
   Public API is `org.fairbioheaders.BioHeaders`, `VerifyResult`, `Issue`,
   `Kind`, `FhType`, `Options`, `ParentLinks`, `SchemaBundle.Draft`; everything
-  else is internal. `scripts/install-core-wasm.sh` installs the digest-verified
-  official `core-wasm` release artifact into the local Maven repository.
+  else is internal. `scripts/verify-core-wasm.sh` checks the Maven-resolved
+  JAR and POM against the official core release.
 - **Default behavior is pinned by a golden.**
   `src/test/resources/golden/default-behavior-v0.6.0.json` is the canonical
   fingerprint generated from commit `237da6c` (released-contract behavior: 228
@@ -270,7 +270,7 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
 - The vector tests locate the specification checkout via `-Dfh.spec.dir`,
   `FH_SPEC_DIR` or a sibling directory; without one they skip (never pass).
   CI clones the specification at a pinned tag and passes it explicitly. Run
-  `sh scripts/install-core-wasm.sh` first in fresh environments/CI.
+  `sh scripts/verify-core-wasm.sh` first in fresh environments/CI.
 - Draft evidence is a separate tagged test group: `./mvnw test
   -DexcludedGroups=draft -Dfh.spec.dir=<spec>` is released-contract acceptance
   (guard floor 374, measured 374 on 2026-12-18: 228 vectors plus shared-engine,

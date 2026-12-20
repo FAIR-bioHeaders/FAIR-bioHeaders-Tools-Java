@@ -36,12 +36,8 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
 
-      # The shared Rust Wasm engine JVM host (fair-bioheaders-core-wasm 0.9.0)
-      # is built and attested by FAIR-bioHeaders-Tools release core-v0.9.0;
-      # Maven Central publication is pending, so install and digest-verify the
-      # exact release artifact before Maven resolves dependencies.
-      - name: Install and verify pinned shared engine artifact
-        run: sh scripts/install-core-wasm.sh
+      - name: Resolve and verify the shared engine from Maven Central
+        run: sh scripts/verify-core-wasm.sh
 
       # Acceptance comes from the shared, language-neutral conformance suite; pinned to the
       # released tag whose manifest this library's results were recorded against (docs/STATUS.md).
@@ -205,8 +201,8 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
 
-      - name: Install and verify pinned shared engine artifact
-        run: sh scripts/install-core-wasm.sh
+      - name: Resolve and verify the shared engine from Maven Central
+        run: sh scripts/verify-core-wasm.sh
 
       # The suite revision the registry pins (schemas/bundled.json drafts entry "suiteCommit").
       # The contract bytes themselves are inside this jar and re-digest-checked at run time, so a

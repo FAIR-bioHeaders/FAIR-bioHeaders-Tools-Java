@@ -3,19 +3,17 @@
 All licenses were read from the resolved POMs or bundled `META-INF/LICENSE` on
 2026-11-14; the shared-engine dependencies were added and their POMs/LICENSE
 records read on 2026-12-18 (`mvn dependency:tree` output cross-checked against
-`~/.m2` copies).
+`~/.m2` copies). The 0.10.0 engine POM, bundled licence and notices were
+checked again on 2026-12-20.
 This library is MPL-2.0; the dependencies below stay under their own terms.
 No dependency is GPL/copyleft with wider reach than the MPL obligations, and
-nothing is vendored at source level. Every dependency except
-`fair-bioheaders-core-wasm` comes from Maven Central; that one artifact is
-installed from the official GitHub release by `scripts/install-core-wasm.sh`
-after SHA-256 verification because Maven Central publication is pending.
+nothing is vendored at source level. Maven resolves the dependencies below from Central.
 
 ## Runtime (compile scope)
 
 | Artifact | Version | License | Used for |
 | --- | --- | --- | --- |
-| `io.github.fair-bioheaders:fair-bioheaders-core-wasm` | 0.9.0 | MPL-2.0 (bundled `META-INF/LICENSE` and third-party notices in the jar) | opt-in shared Rust engine Wasm JVM host (Chicory); official release asset `core-v0.9.0`, installed locally by `scripts/install-core-wasm.sh` — jar SHA-256 `fd544b8d06180c3e12163574642c43cdea5e81b3fdf60d4e3ae9f89bdbf37834`, POM SHA-256 `847ff28028d408b2eb02d1a0c7b7cd14241246418b3570b4fd73b37a9db1402c`; embedded module SHA-256 `058ed7eba15572e6ec3d1d48b023e5eb387b7a5e8c3ad0a426c28e4140ea79b8`; engine `0.9.0`, C ABI `0.7`, Wasm interface `0.10`, bundle `fhb-e4069b5663d5922e`, profile `python`, spec commit `72cb46b98160ecc7a7f20ef579a6879d5030c40b` |
+| `io.github.fair-bioheaders:fair-bioheaders-core-wasm` | 0.10.0 | MPL-2.0 (bundled `META-INF/LICENSE` and third-party notices in the jar) | opt-in shared Rust engine Wasm JVM host (Chicory); official release asset `core-v0.10.0`, verified by `scripts/verify-core-wasm.sh` — jar SHA-256 `5453df3d4af102dae7aa4e20da3f8820597bd6d6e7fa6f0869be816c7de99c48`, POM SHA-256 `e3d74151a137972218e1106f71d724200509f24fb39b9a77359849c498df4feb`; embedded module SHA-256 `7af74084bbeee5947362b21ad72a52b15dd5f3a5776527ebaf596b8473931b45`; engine `0.10.0`, C ABI `0.7`, Wasm interface `0.10`, bundle `fhb-e4069b5663d5922e`, profile `python`, spec commit `72cb46b98160ecc7a7f20ef579a6879d5030c40b` |
 | `com.dylibso.chicory:runtime` | 1.7.5 | Apache-2.0 | transitive of `fair-bioheaders-core-wasm`; pure-Java Wasm runtime (no native library) |
 | `com.dylibso.chicory:wasm` | 1.7.5 | Apache-2.0 | transitive of Chicory runtime; Wasm parser/module model |
 | `com.dylibso.chicory:compiler` | 1.7.5 | Apache-2.0 | transitive of `fair-bioheaders-core-wasm` (Chicory compiler for compiled-mode module support) |
@@ -38,23 +36,22 @@ after SHA-256 verification because Maven Central publication is pending.
 (`org.jruby.joni:joni`, GraalVM JS regex support); they are `optional=true` in
 its POM and are not resolved or required by this project.
 
-## Shared-engine artifact installation
+## Shared-engine artifact verification
 
-`fair-bioheaders-core-wasm:0.9.0` is built and attested by the
-FAIR-bioHeaders-Tools `core-v0.9.0` release; Maven Central publication is
-pending (namespace verification/release signing is owned upstream). The
-repository therefore pins the exact release coordinates and digests in
-`pom.xml` and `scripts/install-core-wasm.sh`:
+Maven resolves `fair-bioheaders-core-wasm:0.10.0` directly from
+[Central](https://repo.maven.apache.org/maven2/io/github/fair-bioheaders/fair-bioheaders-core-wasm/0.10.0/).
+Both CI workflows check the resolved JAR and POM against the SHA-256 values
+above from [core-v0.10.0](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools/releases/tag/core-v0.10.0).
+A mismatch stops the job, including on a cache hit.
 
 ```bash
-sh scripts/install-core-wasm.sh
-# or: MAVEN_LOCAL_REPO=/path/to/repo sh scripts/install-core-wasm.sh
+sh scripts/verify-core-wasm.sh
 ```
 
-The script checks the existing local jar/POM if both are present, otherwise
-downloads the exact official release assets, verifies the jar and POM SHA-256
-values above, and installs them atomically. CI runs the same step before Maven
-in `build.yml` and `reader-policy.yml`. Native-purity tests allow only these
+For a separate cache set `MAVEN_LOCAL_REPO` for the script and pass the
+same directory to later Maven commands with `-Dmaven.repo.local`.
+
+Native-purity tests allow only these
 documented artifacts on the classpath; `fair-bioheaders-core-wasm` uses pure
 Java Chicory and loads no native library.
 

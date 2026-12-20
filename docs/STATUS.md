@@ -1,4 +1,4 @@
-# Status of this library (current development 2026-12-18; baseline slices 2026-11-15/19)
+# Status of this library (current development 2026-12-20; baseline slices 2026-11-15/19)
 
 > **Reactivation (2026-12-18).** Java development is active again. The earlier
 > archival notice is superseded for this work: the historical tag/DOI remain
@@ -839,7 +839,24 @@ restructured for readers; no numbers changed.)
   reads header bytes, not HTML metadata or JSON-LD documents (see the
   not-implemented list above).
 
+## Maven Central dependency (2026-12-20)
+
+Maven resolved the [0.10.0 engine](https://repo.maven.apache.org/maven2/io/github/fair-bioheaders/fair-bioheaders-core-wasm/0.10.0/)
+into a clean local repository. See [the dependency record](DEPENDENCIES.md)
+for the JAR, POM and embedded Wasm pins. The CI verification script refused
+separately modified cached copies of the JAR and POM.
+
+On macOS arm64 with OpenJDK 17.0.21.1 the released-contract job ran 374 tests
+with no failures or skips, including 15 shared-engine tests. Both packaged
+CLI paths verified the pinned FASTA fixture. The opt-in path rejected an
+appended sequence line with exit 1 and R3. Reader policy matched 64 cases
+and 254 current carriers, with 65 unsupported JSON-LD/microdata cases not run.
+The default reader and the Java client's local snapshot version are unchanged.
+
 ## Shared Rust WebAssembly engine opt-in slice (2026-12-18)
+
+Historical receipt at [322a9a7](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools-Java/tree/322a9a7c2dcce0fdab855818aabc5ce161228bc1).
+The installation commands below apply only to that revision.
 
 Java is reactivated as an actively developed federation client. This slice adds
 the first production-quality opt-in integration with the shared Rust engine
