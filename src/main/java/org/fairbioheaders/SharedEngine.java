@@ -28,12 +28,12 @@ import tools.jackson.databind.ObjectMapper;
 final class SharedEngine {
 
     /** The exact artifact whose jar and embedded module are pinned by the acceptance tests. */
-    static final String ARTIFACT = "io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.9.0";
+    static final String ARTIFACT = "io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.10.0";
     static final String JAR_SHA256 =
-        "fd544b8d06180c3e12163574642c43cdea5e81b3fdf60d4e3ae9f89bdbf37834";
+        "5453df3d4af102dae7aa4e20da3f8820597bd6d6e7fa6f0869be816c7de99c48";
     static final String MODULE_SHA256 =
-        "058ed7eba15572e6ec3d1d48b023e5eb387b7a5e8c3ad0a426c28e4140ea79b8";
-    static final String ENGINE_VERSION = "0.9.0";
+        "7af74084bbeee5947362b21ad72a52b15dd5f3a5776527ebaf596b8473931b45";
+    static final String ENGINE_VERSION = "0.10.0";
     static final String ABI_VERSION = "0.7";
     static final String WASM_INTERFACE = "0.10";
     static final String BUNDLE_ID = "fhb-e4069b5663d5922e";

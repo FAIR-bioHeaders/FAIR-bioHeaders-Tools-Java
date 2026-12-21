@@ -30,19 +30,17 @@ results, the opt-in shared-engine slice and the open gaps.
 
 Current development adds an opt-in verification path that runs the shared
 FAIR-bioHeaders Rust engine as a WebAssembly module on the JVM through its
-Chicory host (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.9.0`,
-from FAIR-bioHeaders-Tools release `core-v0.9.0`). It is not a new Java engine,
+Chicory host (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.10.0`,
+from FAIR-bioHeaders-Tools release `core-v0.10.0`). It is not a new Java engine,
 adds no JNI or native library, and does not change the default reader.
 
-- **Pinned artifact:** jar SHA-256 `fd544b8d06180c3e12163574642c43cdea5e81b3fdf60d4e3ae9f89bdbf37834`,
-  embedded module SHA-256 `058ed7eba15572e6ec3d1d48b023e5eb387b7a5e8c3ad0a426c28e4140ea79b8`;
-  engine `0.9.0`, C ABI `0.7`, Wasm interface `0.10`, bundle `fhb-e4069b5663d5922e`,
+- **Pinned artifact:** jar SHA-256 `5453df3d4af102dae7aa4e20da3f8820597bd6d6e7fa6f0869be816c7de99c48`,
+  embedded module SHA-256 `7af74084bbeee5947362b21ad72a52b15dd5f3a5776527ebaf596b8473931b45`;
+  engine `0.10.0`, C ABI `0.7`, Wasm interface `0.10`, bundle `fhb-e4069b5663d5922e`,
   profile `python`, spec commit `72cb46b98160ecc7a7f20ef579a6879d5030c40b`.
-- **Install before Maven:** Maven Central publication of
-  `fair-bioheaders-core-wasm` is pending. Run `sh scripts/install-core-wasm.sh`
-  once (and in CI) to download the exact official release jar/POM, verify their
-  SHA-256 digests and install them atomically into the local Maven repository
-  (`MAVEN_LOCAL_REPO` overrides `~/.m2/repository`).
+- **Maven Central.** Maven resolves the [engine dependency](https://repo.maven.apache.org/maven2/io/github/fair-bioheaders/fair-bioheaders-core-wasm/0.10.0/)
+  during the build. Run `sh scripts/verify-core-wasm.sh` to check the JAR and POM
+  against the release digests, as CI does. No manual installation is required.
 - **Opt in:** `Options.builder().enableSharedEngine(true)`, system property
   `-Dorg.fairbioheaders.sharedEngine=1`, environment variable
   `FAIR_BIOHEADERS_SHARED_ENGINE=1`, or CLI `verify --shared-engine FILE`.
@@ -148,7 +146,7 @@ serialization × version statement, including the named holes;
 
 Java 17 or later. The historical reader depends on networknt
 json-schema-validator, SnakeYAML (parser only) and Jackson; the opt-in shared
-engine also resolves `fair-bioheaders-core-wasm` 0.9.0 with Chicory 1.7.5 and
+engine also resolves `fair-bioheaders-core-wasm` 0.10.0 with Chicory 1.7.5 and
 ASM 9.9.1 (exact versions, licenses and provenance:
 [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)).
 
@@ -161,7 +159,7 @@ Homebrew OpenJDK 17.0.21.1. `maven.compiler.release` is 17, so language
 features stay at the Java 17 level.
 
 ```bash
-sh scripts/install-core-wasm.sh  # verify/install core-wasm 0.9.0 (not yet on Maven Central)
+sh scripts/verify-core-wasm.sh  # verify the Central JAR and POM against the release
 ./mvnw test          # unit tests; the conformance-vector tests need a
                      # FAIR-bioHeaders-Specification checkout (next command)
 ./mvnw test -Dfh.spec.dir=/path/to/FAIR-bioHeaders-Specification
@@ -188,9 +186,8 @@ preserves the historical source at merge `e7879657` (source revision
 for that code or [the concept DOI](https://doi.org/10.5281/zenodo.24943919)
 for the project. Build the Maven artifact
 `org.fairbioheaders:fair-bioheaders-java:0.1.0-SNAPSHOT` locally from source.
-Neither the archival release nor current development has a Maven Central
-package; run `sh scripts/install-core-wasm.sh` first so the opt-in shared
-engine's pinned dependency resolves locally.
+The Java client remains a local snapshot. Its shared engine dependency is
+published separately on Maven Central.
 
 To consume it from a local Maven build, install it into your local repository
 first:

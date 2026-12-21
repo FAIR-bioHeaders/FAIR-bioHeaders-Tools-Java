@@ -119,14 +119,14 @@ class SharedEngineTest {
             assertNotNull(wasmSha, "bundled FhcoreModule.wasm.sha256 resource is missing");
             assertNotNull(pom, "bundled core-wasm pom.properties is missing");
             byte[] wasmBytes = wasm.readAllBytes();
-            assertEquals(5_147_444, wasmBytes.length, "pinned embedded wasm size");
+            assertEquals(5_181_073, wasmBytes.length, "pinned embedded wasm size");
             assertEquals(SharedEngine.MODULE_SHA256, sha256(wasmBytes),
-                "embedded wasm digest differs from the pinned core-v0.9.0 module");
+                "embedded wasm digest differs from the pinned core-v0.10.0 module");
             assertEquals(SharedEngine.MODULE_SHA256,
                 new String(wasmSha.readAllBytes(), StandardCharsets.UTF_8).trim(),
                 "the jar's recorded module digest differs from the pinned digest");
             String properties = new String(pom.readAllBytes(), StandardCharsets.UTF_8);
-            assertTrue(properties.contains("version=0.9.0"), properties);
+            assertTrue(properties.contains("version=0.10.0"), properties);
             assertTrue(properties.contains("artifactId=fair-bioheaders-core-wasm"), properties);
         }
     }

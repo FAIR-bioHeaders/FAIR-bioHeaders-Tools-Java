@@ -37,10 +37,8 @@
     <version.json-schema-validator>3.0.9</version.json-schema-validator>
     <version.snakeyaml>2.7</version.snakeyaml>
     <version.junit>5.11.4</version.junit>
-    <!-- Shared Rust engine Wasm JVM host; release core-v0.9.0. Maven Central
-         publication is pending, so scripts/install-core-wasm.sh installs and
-         digest-verifies this exact artifact into the local repository first. -->
-    <version.core-wasm>0.9.0</version.core-wasm>
+    <!-- Maven Central. CI pins the resolved JAR and POM in scripts/verify-core-wasm.sh. -->
+    <version.core-wasm>0.10.0</version.core-wasm>
   </properties>
 
   <dependencies>

@@ -7,11 +7,10 @@ FAIR-bioHeaders-Tools-Java#3: what the primary jobs run, how to reproduce them
 exactly, which guards can make them fail, and what "native" means here as a
 checked property rather than an intention.
 
-> **2026-12-18 note.** The opt-in shared-engine slice runs the shared Rust
+> **2026-12-20 update.** The opt-in shared-engine slice runs the shared Rust
 > engine Wasm module through its pure-Java Chicory host
-> (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.9.0`), installed from
-> the official `core-v0.9.0` release after SHA-256 verification because Maven
-> Central publication is pending. It adds no native library, no JNI and no
+> (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.10.0`), resolved from
+> Maven Central and verified against `core-v0.10.0`. It adds no native library, no JNI and no
 > foreign interpreter; the default path and the native Java reader are
 > unchanged. The engine host's compiled mode (`new FhCore(module, true)`) is
 > not used or claimed (Tools #338).
@@ -45,14 +44,11 @@ default reader and its golden stay native Java.
 ## Exact commands
 
 Everything below runs from the repository root. The Maven wrapper is pinned to
-Apache Maven 3.9.11; Java 17 is the baseline. Run the verified artifact install
-first: `fair-bioheaders-core-wasm:0.9.0` is not yet on Maven Central.
+Apache Maven 3.9.11; Java 17 is the baseline. CI verifies the dependency before testing.
 
 ```bash
-# 0. Install and SHA-256-verify the pinned shared-engine artifact (official
-#    core-v0.9.0 release jar/POM) into ~/.m2/repository.
-sh scripts/install-core-wasm.sh
-#    MAVEN_LOCAL_REPO=/path/to/repo overrides the local repository location.
+# 0. Verify the Maven Central JAR and POM against core-v0.10.0.
+sh scripts/verify-core-wasm.sh
 
 # 1. Released-contract acceptance (the primary job). No draft tests.
 git -C .. clone https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification spec-v0.6.0

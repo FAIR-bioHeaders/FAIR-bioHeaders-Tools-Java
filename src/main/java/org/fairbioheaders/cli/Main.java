@@ -125,7 +125,7 @@ public final class Main {
             ? builder.build() : Options.fromEnvironment();
         BioHeaders verifier = new BioHeaders(options);
         if (options.sharedEngineEnabled()) {
-            out.println("note: the shared-engine FASTA slice is ON (pinned core-wasm 0.9.0"
+            out.println("note: the shared-engine FASTA slice is ON (pinned core-wasm 0.10.0"
                 + " through Chicory); the default historical reader remains unchanged.");
         }
         for (String name : options.draftSelection()) {
@@ -330,7 +330,7 @@ public final class Main {
                                        FAIR_BIOHEADERS_EXPERIMENTAL_DRAFTS=1.
               --shared-engine          opt in to the FASTA verification slice on the shared
                                        Rust engine through Chicory (pinned
-                                       fair-bioheaders-core-wasm 0.9.0). The default
+                                       fair-bioheaders-core-wasm 0.10.0). The default
                                        historical Java reader is unchanged; this slice does
                                        not cover non-FASTA containers, parent links or
                                        draft-lane options.
