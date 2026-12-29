@@ -38,10 +38,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Acceptance for the opt-in FASTA slice on the shared Rust engine through its Chicory JVM host
+ * Acceptance for the opt-in path on the shared Rust engine through its Chicory JVM host
  * ({@link SharedEngine}). The tests pin the installed artifact, embedded module, engine
  * provenance and fixture bytes; exercise valid, mismatched, malformed, unsupported, gzip,
- * empty and out-of-slice requests; require byte preservation and structured errors; and check
+ * empty, multi-chunk and not-yet-covered requests; require byte preservation and structured errors; and check
  * the engine handle is released after each call. They never change the default reader or its
  * golden; {@link DefaultBehaviorGoldenTest} continues to pin that path independently.
  */
@@ -229,41 +229,136 @@ class SharedEngineTest {
     }
 
     @Test
-    void outOfSliceContainersAreRejectedWithoutSilentFallback(@TempDir Path dir) throws IOException {
+    void aFileOfAnotherContainerIsInvalidAndNeverFallsBack(@TempDir Path dir) throws IOException {
         byte[] fasta = resource("fasta-lf.fhr.fasta");
         BioHeaders reader = shared(sharedOptions());
+        for (Map.Entry<String, Kind> other
+                : Map.of("genome.gfa", Kind.GFA, "genes.fhr.gff3", Kind.GFF3).entrySet()) {
+            VerifyResult direct = reader.verify(fasta, other.getValue());
+            assertEquals(VerifyResult.Status.INVALID, direct.status());
+            assertTrue(direct.hasRule("INPUT.no-header"),
+                () -> "the engine's own label, not the historical reader's: " + direct.issues());
+            assertNull(direct.metadata(), "FASTA header lines are not a " + other.getValue() + " header");
 
-        VerifyResult gfa = reader.verify(fasta, Kind.GFA);
-        assertEquals(VerifyResult.Status.INVALID, gfa.status());
-        assertEquals(1, gfa.errors().size());
-        assertEquals("engine", gfa.errors().get(0).rule());
-        assertTrue(gfa.errors().get(0).message().contains("does not handle GFA"),
-            gfa.errors().get(0).message());
-        assertNull(gfa.metadata(), "no fallback to the historical reader may populate metadata");
+            Path file = dir.resolve(other.getKey());
+            Files.write(file, fasta);
+            assertSameResult(direct, reader.verifyFile(file));
+        }
+    }
 
-        VerifyResult gff3 = reader.verify(fasta, Kind.GFF3);
-        assertEquals(VerifyResult.Status.INVALID, gff3.status());
-        assertEquals("engine", gff3.errors().get(0).rule());
-        assertTrue(gff3.errors().get(0).message().contains("does not handle GFF3"),
-            gff3.errors().get(0).message());
-
-        Path gfaFile = dir.resolve("genome.gfa");
-        Files.write(gfaFile, fasta);
-        VerifyResult gfaFileResult = reader.verifyFile(gfaFile);
-        assertEquals(VerifyResult.Status.INVALID, gfaFileResult.status());
-        assertTrue(gfaFileResult.errors().get(0).message().contains("does not handle GFA"),
-            gfaFileResult.errors().toString());
-
-        Path gff3File = dir.resolve("genes.fhr.gff3");
-        Files.write(gff3File, fasta);
-        VerifyResult gff3FileResult = reader.verifyFile(gff3File);
-        assertEquals(VerifyResult.Status.INVALID, gff3FileResult.status());
-        assertTrue(gff3FileResult.errors().get(0).message().contains("does not handle GFF3"),
-            gff3FileResult.errors().toString());
+    private static void assertSameResult(VerifyResult want, VerifyResult got) {
+        assertEquals(want.status(), got.status());
+        assertEquals(want.statedChecksum(), got.statedChecksum());
+        assertEquals(want.computedChecksum(), got.computedChecksum());
+        assertEquals(want.metadata(), got.metadata());
+        assertEquals(want.issues().toString(), got.issues().toString());
     }
 
     @Test
-    void parentLinkRequestsAreRejectedAsOutsideTheFastaSlice(@TempDir Path dir) throws IOException {
+    void aFileLongerThanOneChunkVerifiesAsAStream(@TempDir Path dir) throws IOException {
+        byte[] header = resource("fasta-lf.fhr.fasta");
+        byte[] line = "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACG\n"
+            .getBytes(StandardCharsets.US_ASCII);
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        bytes.write(header);
+        while (bytes.size() <= 2 * SharedEngine.CHUNK_BYTES + 12_345) {
+            bytes.write(line);
+        }
+        BioHeaders historical = new BioHeaders(Options.defaults());
+        String computed = historical.verify(bytes.toByteArray(), Kind.FASTA).computedChecksum();
+        byte[] valid = bytes.toString(StandardCharsets.US_ASCII).replace(VALID_CHECKSUM, computed)
+            .getBytes(StandardCharsets.US_ASCII);
+
+        Path plain = dir.resolve("long.fhr.fasta");
+        Files.write(plain, valid);
+        Path gzip = dir.resolve("long.fhr.fasta.gz");
+        try (java.util.zip.GZIPOutputStream out =
+                 new java.util.zip.GZIPOutputStream(Files.newOutputStream(gzip))) {
+            out.write(valid);
+        }
+        for (Path file : List.of(plain, gzip)) {
+            VerifyResult result = shared(sharedOptions()).verifyFile(file);
+            assertEquals(VerifyResult.Status.VALID, result.status(), () -> result.issues().toString());
+            assertEquals(computed, result.computedChecksum());
+        }
+
+        valid[valid.length - 2] = 'N';
+        Files.write(plain, valid);
+        assertTrue(shared(sharedOptions()).verifyFile(plain).hasRule("R3"),
+            "a change in the last chunk is covered by the checksum");
+
+        byte[] whole = Files.readAllBytes(gzip);
+        Files.write(gzip, java.util.Arrays.copyOf(whole, whole.length - 8));
+        VerifyResult truncated = shared(sharedOptions()).verifyFile(gzip);
+        assertEquals(VerifyResult.Status.INVALID, truncated.status());
+        assertTrue(truncated.hasRule("R1"), () -> truncated.issues().toString());
+    }
+
+    @Test
+    void verifyFileDoesNotHoldTheFile(@TempDir Path dir) throws IOException {
+        int size = 64 << 20;
+        Path file = dir.resolve("large.fhr.fasta");
+        byte[] block = new byte[1 << 20];
+        java.util.Arrays.fill(block, (byte) 'A');
+        try (java.io.OutputStream out = Files.newOutputStream(file)) {
+            out.write(resource("fasta-lf.fhr.fasta"));
+            for (int i = 0; i < size; i += block.length) {
+                out.write(block);
+            }
+        }
+        BioHeaders reader = shared(sharedOptions());
+        reader.verify(resource("fasta-lf.fhr.fasta"), Kind.FASTA); // class loading is not measured
+        var threads = (com.sun.management.ThreadMXBean)
+            java.lang.management.ManagementFactory.getThreadMXBean();
+        long before = threads.getCurrentThreadAllocatedBytes();
+        assertTrue(reader.verifyFile(file).hasRule("R3"));
+        long allocated = threads.getCurrentThreadAllocatedBytes() - before;
+        assertTrue(allocated < size / 2, "reading " + size + " bytes allocated " + allocated);
+    }
+
+    @Test
+    void onlyOneGzipLayerIsTransport(@TempDir Path dir) throws IOException {
+        java.io.ByteArrayOutputStream twice = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream out = new java.util.zip.GZIPOutputStream(twice)) {
+            out.write(resource("gzip-valid.fasta.gz"));
+        }
+        Path file = dir.resolve("twice.fhr.fasta.gz");
+        Files.write(file, twice.toByteArray());
+        VerifyResult result = shared(sharedOptions()).verifyFile(file);
+        assertEquals(VerifyResult.Status.INVALID, result.status());
+        assertTrue(result.hasRule("INPUT.no-header"), () -> result.issues().toString());
+        assertEquals(VerifyResult.Status.INVALID,
+            new BioHeaders(Options.defaults()).verifyFile(file).status());
+    }
+
+    @Test
+    void aReadFailurePartWayIsAnIoExceptionNotAVerdict() {
+        // More than one chunk, so the engine is already part way through a stream when it fails.
+        byte[] header = resource("fasta-lf.fhr.fasta");
+        byte[] start = java.util.Arrays.copyOf(header, SharedEngine.CHUNK_BYTES + 12_345);
+        java.util.Arrays.fill(start, header.length, start.length, (byte) 'A');
+        InputStream failing = new java.io.SequenceInputStream(
+            new java.io.ByteArrayInputStream(start), new InputStream() {
+                @Override
+                public int read() throws IOException {
+                    throw new IOException("disk went away");
+                }
+            });
+        IOException e = assertThrows(IOException.class,
+            () -> SharedEngine.verify(failing, Kind.FASTA));
+        assertEquals("disk went away", e.getMessage());
+    }
+
+    @Test
+    void anEmptyFileIsInvalidAsEmptyBytesAre(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve("empty.fasta");
+        Files.write(file, new byte[0]);
+        assertSameResult(shared(sharedOptions()).verify(new byte[0], Kind.FASTA),
+            shared(sharedOptions()).verifyFile(file));
+    }
+
+    @Test
+    void parentLinkRequestsAreRejected(@TempDir Path dir) throws IOException {
         byte[] fasta = resource("fasta-lf.fhr.fasta");
         ParentLinks.ParentSource source = ParentLinks.inMemory(Map.of());
         BioHeaders reader = shared(sharedOptions());

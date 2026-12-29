@@ -5,6 +5,8 @@
  */
 package org.fairbioheaders;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -16,14 +18,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Opt-in adapter for the FASTA verification slice on the shared Rust engine through its
+ * Opt-in adapter that verifies FASTA, GFA and GFF3 on the shared Rust engine through its
  * WebAssembly JVM host (Chicory). This class does not implement header rules: it passes the
- * exact decompressed input bytes to {@link FhEngine#verify(byte[], int, int)} and maps the
- * returned report into the historical {@link VerifyResult}/{@link Issue} API.
+ * exact decompressed input bytes to the engine, whole or as a stream, and maps the returned
+ * report into the historical {@link VerifyResult}/{@link Issue} API.
  *
- * <p>The slice is deliberately narrow: FASTA only, no parent-link operation, and no forwarded
- * draft-lane selection. Every rejection outside that slice is a structured error, never a silent
- * fallback to the historical reader. The default path in {@link BioHeaders} remains unchanged.
+ * <p>Parent-link checks and draft-lane selection are not forwarded yet: such a request is a
+ * structured error, never a silent fallback to the historical reader. The default path in
+ * {@link BioHeaders} remains unchanged.
  */
 final class SharedEngine {
 
@@ -44,15 +46,17 @@ final class SharedEngine {
     static final String PROFILE_SHA256 =
         "19ccc185793fec3b76917253d1d8ab8f250976866c1562d0384ba20df1e9b260";
 
+    /** How much of a streamed file is handed to the engine at a time. */
+    static final int CHUNK_BYTES = 1 << 20;
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private SharedEngine() {
     }
 
     /**
-     * Verify FASTA bytes through the shared engine. Returns {@code null} when this slice does not
-     * handle the request, otherwise a structured result or rejection; no exception is thrown for
-     * an unsupported scope or an engine call failure.
+     * Verify in-memory bytes through the shared engine. A request it does not cover and an engine
+     * call failure are structured results, not exceptions.
      */
     static VerifyResult verify(byte[] data, Kind kind, ParentLinks.ParentSource parents,
                                Options options) {
@@ -61,9 +65,28 @@ final class SharedEngine {
             return rejection;
         }
         Objects.requireNonNull(data, "data");
+        return call(engine -> engine.verify(data, FhCore.OP_VERIFY, container(kind)));
+    }
+
+    /**
+     * Verify a stream of decompressed bytes through the shared engine, {@link #CHUNK_BYTES} at a
+     * time, so memory use does not grow with the file. The caller runs {@link #preflight} first
+     * and closes the stream.
+     *
+     * @throws IOException when the stream cannot be read
+     */
+    static VerifyResult verify(InputStream in, Kind kind) throws IOException {
+        return call(engine -> engine.verify(in, FhCore.OP_VERIFY, container(kind), CHUNK_BYTES));
+    }
+
+    /** One engine operation returning a report; {@code X} is what its input can throw. */
+    private interface Operation<X extends Exception> {
+        String report(FhEngine engine) throws X;
+    }
+
+    private static <X extends Exception> VerifyResult call(Operation<X> operation) throws X {
         try (FhEngine engine = FhCore.load().engine()) {
-            String report = engine.verify(data, FhCore.OP_VERIFY, FhCore.C_FASTA);
-            return mapReport(report);
+            return mapReport(operation.report(engine));
         } catch (FhException e) {
             return failure(e);
         } catch (RuntimeException e) {
@@ -72,20 +95,26 @@ final class SharedEngine {
         }
     }
 
-    /** Structured rejection for an unsupported slice combination, or null when in scope. */
+    /** The engine's container for a {@link Kind}. */
+    private static int container(Kind kind) {
+        return switch (kind) {
+            case FASTA -> FhCore.C_FASTA;
+            case GFA -> FhCore.C_GFA;
+            case GFF3 -> FhCore.C_GFF3;
+        };
+    }
+
+    /** Structured rejection for a request the engine path does not cover, or null when it does. */
     static VerifyResult preflight(Kind kind, ParentLinks.ParentSource parents, Options options) {
-        if (kind != Kind.FASTA) {
-            return invalid("engine", "shared-engine FASTA slice does not handle " + kind
-                + "; use the default historical reader for this container");
-        }
+        Objects.requireNonNull(kind, "kind");
         if (parents != null) {
             return invalid("engine",
-                "shared-engine FASTA slice does not support parent-link checks; use the default"
+                "the shared-engine path does not support parent-link checks; use the default"
                     + " historical reader for --parent/derivedFrom verification");
         }
         if (options.draftContractsEnabled()) {
             return invalid("engine",
-                "shared-engine FASTA slice does not forward draft-lane options; disable the draft"
+                "the shared-engine path does not forward draft-lane options; disable the draft"
                     + " lane or use the default historical reader");
         }
         return null;

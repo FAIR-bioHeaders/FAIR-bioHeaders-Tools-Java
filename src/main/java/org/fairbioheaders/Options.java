@@ -45,10 +45,10 @@ public final class Options {
     /** Environment variable that opts in to the rule V7 draft lane. */
     public static final String DRAFT_ENVIRONMENT = "FAIR_BIOHEADERS_EXPERIMENTAL_DRAFTS";
 
-    /** Environment variable that opts in to the FASTA shared-engine verification slice. */
+    /** Environment variable that opts in to verification on the shared engine. */
     public static final String SHARED_ENGINE_ENVIRONMENT = "FAIR_BIOHEADERS_SHARED_ENGINE";
 
-    /** System property that opts in to the FASTA shared-engine verification slice. */
+    /** System property that opts in to verification on the shared engine. */
     public static final String SHARED_ENGINE_PROPERTY = "org.fairbioheaders.sharedEngine";
 
     /** The same truth set the reference toolkit accepts for its draft opt-in. */
@@ -93,9 +93,9 @@ public final class Options {
     }
 
     /**
-     * Whether FASTA verification uses the opt-in shared Rust WebAssembly engine through
-     * Chicory. The default is false and keeps the historical Java reader's behavior; this slice
-     * does not handle non-FASTA containers, parent links or draft-lane options.
+     * Whether verification uses the opt-in shared Rust WebAssembly engine through Chicory. The
+     * default is false and keeps the historical Java reader's behavior; the engine path does not
+     * handle parent links or draft-lane options yet.
      */
     public boolean sharedEngineEnabled() {
         return sharedEngineEnabled;
@@ -162,8 +162,8 @@ public final class Options {
         }
 
         /**
-         * Opt in (or explicitly out) of the shared Rust WebAssembly engine for the FASTA
-         * verification slice. The default false keeps the historical native Java reader.
+         * Opt in (or explicitly out) of the shared Rust WebAssembly engine for
+         * verification. The default false keeps the historical native Java reader.
          */
         public Builder enableSharedEngine(boolean enabled) {
             this.sharedEngine = enabled;
