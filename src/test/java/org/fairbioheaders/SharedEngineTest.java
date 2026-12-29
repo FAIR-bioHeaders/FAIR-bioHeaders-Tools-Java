@@ -337,16 +337,22 @@ class SharedEngineTest {
         byte[] header = resource("fasta-lf.fhr.fasta");
         byte[] start = java.util.Arrays.copyOf(header, SharedEngine.CHUNK_BYTES + 12_345);
         java.util.Arrays.fill(start, header.length, start.length, (byte) 'A');
-        InputStream failing = new java.io.SequenceInputStream(
-            new java.io.ByteArrayInputStream(start), new InputStream() {
-                @Override
-                public int read() throws IOException {
-                    throw new IOException("disk went away");
-                }
-            });
-        IOException e = assertThrows(IOException.class,
-            () -> SharedEngine.verify(failing, Kind.FASTA));
-        assertEquals("disk went away", e.getMessage());
+        IOException failure = new IOException("disk went away");
+        for (boolean unchecked : new boolean[] {false, true}) {
+            InputStream failing = new java.io.SequenceInputStream(
+                new java.io.ByteArrayInputStream(start), new InputStream() {
+                    @Override
+                    public int read() throws IOException {
+                        if (unchecked) {
+                            throw new UncheckedIOException(failure);
+                        }
+                        throw failure;
+                    }
+                });
+            IOException e = assertThrows(IOException.class,
+                () -> SharedEngine.verify(failing, Kind.FASTA));
+            assertEquals("disk went away", e.getMessage());
+        }
     }
 
     @Test

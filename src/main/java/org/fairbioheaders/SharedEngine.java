@@ -7,6 +7,7 @@ package org.fairbioheaders;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -76,7 +77,13 @@ final class SharedEngine {
      * @throws IOException when the stream cannot be read
      */
     static VerifyResult verify(InputStream in, Kind kind) throws IOException {
-        return call(engine -> engine.verify(in, FhCore.OP_VERIFY, container(kind), CHUNK_BYTES));
+        return call(engine -> {
+            try {
+                return engine.verify(in, FhCore.OP_VERIFY, container(kind), CHUNK_BYTES);
+            } catch (UncheckedIOException e) {
+                throw e.getCause(); // a stream may report a failed read this way too
+            }
+        });
     }
 
     /** One engine operation returning a report; {@code X} is what its input can throw. */
