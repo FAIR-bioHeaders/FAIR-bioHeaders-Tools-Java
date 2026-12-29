@@ -9,7 +9,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import io.github.fairbioheaders.core.FhCore;
@@ -24,9 +26,11 @@ import tools.jackson.databind.ObjectMapper;
  * exact decompressed input bytes to the engine, whole or as a stream, and maps the returned
  * report into the historical {@link VerifyResult}/{@link Issue} API.
  *
- * <p>Parent-link checks and draft-lane selection are not forwarded yet: such a request is a
- * structured error, never a silent fallback to the historical reader. The default path in
- * {@link BioHeaders} remains unchanged.
+ * <p>Parent links are compared by {@link ParentLinks} with checksums the engine computes, one
+ * streamed parent at a time. The FHT and FHGM draft lanes use the engine's own pinned revisions
+ * ({@link #DRAFTS}); any other draft is a structured error, never a silent fallback to the
+ * historical reader.
+ * The default path in {@link BioHeaders} remains unchanged.
  */
 final class SharedEngine {
 
@@ -47,6 +51,13 @@ final class SharedEngine {
     static final String PROFILE_SHA256 =
         "19ccc185793fec3b76917253d1d8ab8f250976866c1562d0384ba20df1e9b260";
 
+    /**
+     * The drafts the engine carries. FHGM is at the revision {@code schemas/bundled.json} pins. FHT
+     * is one day newer ({@code 4ddda69c}, 2026-11-19): it also refuses repeated parent entries and
+     * non-canonical parent checksums. A {@code V7} warning names the revision that was read.
+     */
+    static final List<String> DRAFTS = List.of("FHT", "FHGM");
+
     /** How much of a streamed file is handed to the engine at a time. */
     static final int CHUNK_BYTES = 1 << 20;
 
@@ -61,12 +72,13 @@ final class SharedEngine {
      */
     static VerifyResult verify(byte[] data, Kind kind, ParentLinks.ParentSource parents,
                                Options options) {
-        VerifyResult rejection = preflight(kind, parents, options);
+        VerifyResult rejection = preflight(kind, options);
         if (rejection != null) {
             return rejection;
         }
         Objects.requireNonNull(data, "data");
-        return call(engine -> engine.verify(data, FhCore.OP_VERIFY, container(kind)));
+        return withParents(logged(call(options,
+            engine -> engine.verify(data, FhCore.OP_VERIFY, container(kind)))), parents);
     }
 
     /**
@@ -76,8 +88,14 @@ final class SharedEngine {
      *
      * @throws IOException when the stream cannot be read
      */
-    static VerifyResult verify(InputStream in, Kind kind) throws IOException {
-        return call(engine -> {
+    static VerifyResult verify(InputStream in, Kind kind, ParentLinks.ParentSource parents,
+                               Options options) throws IOException {
+        return withParents(logged(stream(in, kind, options)), parents);
+    }
+
+    private static VerifyResult stream(InputStream in, Kind kind, Options options)
+            throws IOException {
+        return call(options, engine -> {
             try {
                 return engine.verify(in, FhCore.OP_VERIFY, container(kind), CHUNK_BYTES);
             } catch (UncheckedIOException e) {
@@ -91,8 +109,9 @@ final class SharedEngine {
         String report(FhEngine engine) throws X;
     }
 
-    private static <X extends Exception> VerifyResult call(Operation<X> operation) throws X {
-        try (FhEngine engine = FhCore.load().engine()) {
+    private static <X extends Exception> VerifyResult call(Options options, Operation<X> operation)
+            throws X {
+        try (FhEngine engine = FhCore.load().engine(engineOptions(options))) {
             return mapReport(operation.report(engine));
         } catch (FhException e) {
             return failure(e);
@@ -100,6 +119,111 @@ final class SharedEngine {
             return invalid("engine", "shared-engine call failed: "
                 + e.getClass().getSimpleName() + ": " + e.getMessage());
         }
+    }
+
+    /** The engine's options: its FHT draft lane, when the caller opened it here. */
+    private static String engineOptions(Options options) {
+        return options.draftEnabled("FHT") ? "{\"draft_lanes\":[\"fht\"]}" : "";
+    }
+
+    /** {@code result}, with every rule V7 warning also sent to {@link DraftLog}. */
+    private static VerifyResult logged(VerifyResult result) {
+        for (Issue warning : result.warnings()) {
+            if (warning.rule().equals("V7")) {
+                DraftLog.draft(warning.message());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * {@code result} with a verdict for each {@code derivedFrom} link, where the caller supplied
+     * parents and the record is one whose contract could be selected for its container.
+     */
+    private static VerifyResult withParents(VerifyResult result, ParentLinks.ParentSource parents) {
+        if (parents == null || result.metadata() == null || result.hasRule("R17")
+                || result.status() == VerifyResult.Status.UNSUPPORTED_VERSION) {
+            return result;
+        }
+        List<ParentLinks.Verdict> verdicts =
+            ParentLinks.check(result.metadata(), parents, SharedEngine::parentChecksum);
+        List<Issue> failed = ParentLinks.issues(verdicts);
+        List<Issue> issues = new ArrayList<>(result.issues());
+        issues.addAll(failed);
+        return new VerifyResult(failed.isEmpty() ? result.status() : VerifyResult.Status.INVALID,
+            result.statedChecksum(), result.computedChecksum(), result.metadata(), issues, verdicts);
+    }
+
+    /**
+     * The checksum the engine computes for a parent file. Only the bytes matter here: a parent
+     * whose own record is invalid still has one.
+     */
+    private static String parentChecksum(ParentLinks.Parent parent) {
+        Options released = Options.defaults();
+        VerifyResult result;
+        if (parent.file() == null) {
+            result = call(released,
+                engine -> engine.verify(parent.data(), FhCore.OP_VERIFY, container(parent.kind())));
+        } else {
+            try (InputStream in = BioHeaders.openForEngine(parent.file())) {
+                result = stream(in, parent.kind(), released);
+            } catch (IOException e) {
+                throw new UncheckedIOException("cannot read parent file " + parent.file(), e);
+            }
+        }
+        if (result.computedChecksum() == null) {
+            throw new IllegalArgumentException("the supplied parent file is not a readable headed "
+                + parent.kind() + " file: " + result.errors());
+        }
+        return result.computedChecksum();
+    }
+
+    /**
+     * The FHGM model checks on the engine, against its copy of the pinned draft contracts, as a
+     * {@link FhgmModels.Report}. {@code carrier} is the file's own verdict from {@link #verify}.
+     */
+    static FhgmModels.Report models(byte[] data, List<byte[]> predecessors, String modelsKey,
+                                    VerifyResult carrier, List<Issue> warnings) {
+        JsonNode document;
+        try (FhEngine engine = FhCore.load().engine()) {
+            document = JSON.readTree(engine.fhgmCheckModels(data, predecessors, true, "draft"));
+        } catch (FhException e) {
+            return rejected(carrier, failure(e).issues(), warnings);
+        } catch (RuntimeException e) {
+            return rejected(carrier, List.of(Issue.error("engine", "shared-engine call failed: "
+                + e.getClass().getSimpleName() + ": " + e.getMessage())), warnings);
+        }
+        JsonNode report = document.path("report");
+        if (!"report".equals(text(document, "status")) || !report.isObject()) {
+            return rejected(carrier, List.of(Issue.error("engine",
+                "shared-engine gave no FHGM report: " + document)), warnings);
+        }
+        boolean pass = "pass".equals(text(report, "model"));
+        List<Issue> issues = new ArrayList<>();
+        if (!pass) {
+            String rule = text(report, "rule");
+            String reason = text(report, "reason");
+            issues.add(Issue.error(rule == null ? "engine" : rule,
+                reason == null ? "shared-engine rejected the models without a reason" : reason));
+        }
+        // An identity is only one the contract accepted: listed once K1-K5 passed for this file.
+        List<String> ids = new ArrayList<>();
+        if ("pass".equals(text(report.path("rules").path("K5"), "status"))) {
+            carrier.metadata().path(modelsKey).forEach(model -> ids.add(model.path("modelId").asString()));
+        }
+        Map<String, FhgmModels.PointerVerdict> pointers = new LinkedHashMap<>();
+        for (JsonNode pointer : report.path("pointers")) {
+            pointers.put(text(pointer, "modelId"), "resolvable".equals(text(pointer, "verdict"))
+                ? FhgmModels.PointerVerdict.RESOLVABLE : FhgmModels.PointerVerdict.UNRESOLVABLE);
+        }
+        return new FhgmModels.Report(pass ? FhgmModels.State.PASS : FhgmModels.State.REJECT, carrier,
+            issues, ids, pointers, warnings);
+    }
+
+    private static FhgmModels.Report rejected(VerifyResult carrier, List<Issue> issues,
+                                              List<Issue> warnings) {
+        return new FhgmModels.Report(FhgmModels.State.REJECT, carrier, issues, List.of(), Map.of(),
+            warnings);
     }
 
     /** The engine's container for a {@link Kind}. */
@@ -112,17 +236,14 @@ final class SharedEngine {
     }
 
     /** Structured rejection for a request the engine path does not cover, or null when it does. */
-    static VerifyResult preflight(Kind kind, ParentLinks.ParentSource parents, Options options) {
+    static VerifyResult preflight(Kind kind, Options options) {
         Objects.requireNonNull(kind, "kind");
-        if (parents != null) {
-            return invalid("engine",
-                "the shared-engine path does not support parent-link checks; use the default"
-                    + " historical reader for --parent/derivedFrom verification");
-        }
-        if (options.draftContractsEnabled()) {
-            return invalid("engine",
-                "the shared-engine path does not forward draft-lane options; disable the draft"
-                    + " lane or use the default historical reader");
+        for (String draft : options.draftSelection()) {
+            if (!DRAFTS.contains(draft)) {
+                return invalid("engine", "the shared-engine path has no " + draft + " draft lane"
+                    + " (it has " + String.join(" and ", DRAFTS) + "); use the default historical"
+                    + " reader");
+            }
         }
         return null;
     }

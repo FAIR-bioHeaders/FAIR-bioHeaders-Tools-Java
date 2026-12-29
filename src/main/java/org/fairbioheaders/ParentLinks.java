@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 import tools.jackson.databind.JsonNode;
 
@@ -103,6 +104,12 @@ public final class ParentLinks {
      * contract problem for the schema to report, not a failed link check.
      */
     public static List<Verdict> check(JsonNode metadata, ParentSource source) {
+        return check(metadata, source, ParentLinks::checksum);
+    }
+
+    /** {@link #check(JsonNode, ParentSource)} with the reader that hashes a parent file. */
+    static List<Verdict> check(JsonNode metadata, ParentSource source,
+                               Function<Parent, String> checksum) {
         List<Verdict> out = new ArrayList<>();
         if (metadata == null || !metadata.isObject()) {
             return out;
@@ -122,7 +129,7 @@ public final class ParentLinks {
             if (parent.isEmpty()) {
                 out.add(new Verdict(State.UNCHECKED, index, headerType, relationship, stated, null));
             } else {
-                String recomputed = checksum(parent.get());
+                String recomputed = checksum.apply(parent.get());
                 out.add(new Verdict(
                     recomputed.equals(stated) ? State.CHECKED_PASS : State.CHECKED_FAIL,
                     index, headerType, relationship, stated, recomputed));

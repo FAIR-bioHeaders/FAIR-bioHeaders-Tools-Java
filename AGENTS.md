@@ -43,8 +43,9 @@ development.
   `Options.defaults()` / `new BioHeaders()` remain the historical native Java
   reader; the default-behavior golden and its labelled-change discipline are
   unchanged.
-- Boundary: no parent-link checks and no draft-lane option forwarding yet.
-  Such requests return structured `INVALID` issues labelled `engine`, never a
+- Parent links use checksums the engine computes; the FHT lane and `FhgmModels`
+  run on the engine with its own pinned draft revisions. A request the engine
+  cannot meet is a structured `INVALID` result labelled `engine`, never a
   silent fallback. `verifyFile` streams the decompressed input. The path uses
   `FhCore.load()` (precompiled bundled module); it does not use or qualify
   compiled-mode `new FhCore(module, true)` (Tools #338 remains engine-owned).
@@ -272,11 +273,12 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   `sh scripts/verify-core-wasm.sh` first in fresh environments/CI.
 - Draft evidence is a separate tagged test group: `./mvnw test
   -DexcludedGroups=draft -Dfh.spec.dir=<spec>` is released-contract acceptance
-  (guard floor 607, measured 607 on 2026-12-29: 228 vectors on each reader plus shared-engine,
+  (guard floor 620, measured 620 on 2026-12-29: 228 vectors on each reader plus shared-engine,
   CLI/options and historical tests; measured 374 on 2026-12-18), and `./mvnw test -Dgroups=draft
   -Dfh.fht.dir=<FHT-Specification>/conformance
   -Dfh.fhgm.dir=<FHGM-Specification>/development/conformance` is rule V7 evidence
-  (guard floor 288, measured 298 on 2026-11-19: the re-pin plus its two review rounds — 82 FHT vectors,
+  (guard floor 442, measured 442 on 2026-12-29: 144 FHT and FHGM vectors on the shared engine, and
+  the 298 of 2026-11-19: the re-pin plus its two review rounds — 82 FHT vectors,
   82 lane-off controls, 62 FHGM vectors, 16 round-one verdict-precision tests, 16 carrier-citation cells,
   17 second-round review cases, 1 text-scope derivation test, 2 ledgers — and 10 FHT ECMA-whitespace
   cases for #16; `ReportBoundConsistencyTest` holds the prose to `build.yml`). CI runs them as

@@ -44,9 +44,11 @@ adds no JNI or native library, and does not change the default reader.
 - **Opt in:** `Options.builder().enableSharedEngine(true)`, system property
   `-Dorg.fairbioheaders.sharedEngine=1`, environment variable
   `FAIR_BIOHEADERS_SHARED_ENGINE=1`, or CLI `verify --shared-engine FILE`.
-- **Coverage:** FASTA, GFA and GFF3 verification. Requests for parent-link checks
-  or draft-lane options return structured `INVALID` issues labelled `engine`;
-  they never fall back silently to the historical reader. `verifyFile` streams
+- **Coverage:** everything the default reader does: FASTA, GFA and GFF3
+  verification, parent links, the FHT draft lane and `FhgmModels`. Draft lanes
+  use the engine's own pinned revisions, which their `V7` warnings name (its FHT
+  draft is one day newer than this library's). A request the engine cannot meet
+  is an `INVALID` result labelled `engine`, never a silent fallback. `verifyFile` streams
   the decompressed input to the engine, so memory use does not grow with the
   file, and uses
   `FhCore.load()`'s precompiled module; it does not use the runtime
@@ -227,9 +229,9 @@ in [AGENTS.md](AGENTS.md) names the internals.
 | --- | --- | --- |
 | `BioHeaders()` / `BioHeaders(Options)` / `BioHeaders(SchemaBundle)` | constructors | default = released contracts only, historical reader and environment-independent; `Options` carries the draft and shared-engine opt-ins |
 | `verifyFile(Path)` | reads, checksums, selects and validates | `VerifyResult`; throws `IOException` when the file cannot be read |
-| `verifyFile(Path, ParentLinks.ParentSource)` | as above, with parent bytes for FHT draft rule C3 (the shared-engine path does not cover parent links yet; they are rejected with an `engine` error when enabled) | `VerifyResult` with `parentLinkVerdicts()` |
+| `verifyFile(Path, ParentLinks.ParentSource)` | as above, with parent bytes for FHT draft rule C3 | `VerifyResult` with `parentLinkVerdicts()` |
 | `verify(byte[], Kind)` / `verify(byte[], Kind, ParentSource)` | in-memory bytes; `Kind` is `FASTA`, `GFA` or `GFF3` (or use `kindFor(String)` from a file name) | `VerifyResult` |
-| `Options.builder().enableSharedEngine(true)` | opt in to the shared Rust engine (`-Dorg.fairbioheaders.sharedEngine=1`, `FAIR_BIOHEADERS_SHARED_ENGINE=1`, CLI `--shared-engine`) | parent links and draft-lane options are rejected as structured `engine` issues; default remains the historical reader |
+| `Options.builder().enableSharedEngine(true)` | opt in to the shared Rust engine (`-Dorg.fairbioheaders.sharedEngine=1`, `FAIR_BIOHEADERS_SHARED_ENGINE=1`, CLI `--shared-engine`) | issue labels and wording are the engine's own; default remains the historical reader |
 | `readableTypes()` / `declaredDraftTypes()` / `options()` | registry views | which header types this build can select, and which drafts are declared (declared ≠ supported) |
 | `VerifyResult.isValid()` / `.status()` | quick verdict | `true` only for checksum match plus contract validity; `status()` is `VALID`, `INVALID` or `UNSUPPORTED_VERSION` |
 | `statedChecksum()` / `computedChecksum()` | base64 SHA-512/256 strings, exact comparison | null `stated` when the file carries no checksum line |

@@ -88,16 +88,8 @@ class CliTest {
         assertTrue(notGfa.out().contains("[INPUT.no-header]"), notGfa.out());
         assertFalse(notGfa.out().contains("checksum verified"), notGfa.out());
 
-        Result parentRejected = run("verify", "--shared-engine", "--parent", good.toString(),
-            good.toString());
-        assertEquals(1, parentRejected.code(), parentRejected.out());
-        assertTrue(parentRejected.out().contains("[engine]"), parentRejected.out());
-
-        Result draftRejected = run("verify", "--shared-engine", "--experimental-drafts",
-            good.toString());
-        assertEquals(1, draftRejected.code(), draftRejected.out());
-        assertTrue(draftRejected.out().contains("[engine]"), draftRejected.out());
-        assertTrue(draftRejected.out().contains("draft-lane"), draftRejected.out());
+        Result drafts = run("verify", "--shared-engine", "--experimental-drafts", good.toString());
+        assertEquals(0, drafts.code(), drafts.out());
 
         Result help = run("--help");
         assertEquals(0, help.code(), help.out());

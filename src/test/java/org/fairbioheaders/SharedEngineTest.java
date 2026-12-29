@@ -350,7 +350,7 @@ class SharedEngineTest {
                     }
                 });
             IOException e = assertThrows(IOException.class,
-                () -> SharedEngine.verify(failing, Kind.FASTA));
+                () -> SharedEngine.verify(failing, Kind.FASTA, null, sharedOptions()));
             assertEquals("disk went away", e.getMessage());
         }
     }
@@ -364,43 +364,42 @@ class SharedEngineTest {
     }
 
     @Test
-    void parentLinkRequestsAreRejected(@TempDir Path dir) throws IOException {
+    void aDraftTheEngineDoesNotHaveIsRefusedNotIgnored(@TempDir Path dir) throws IOException {
+        BioHeaders reader = shared(Options.builder().enableSharedEngine(true).enableDraft("PRT").build());
         byte[] fasta = resource("fasta-lf.fhr.fasta");
-        ParentLinks.ParentSource source = ParentLinks.inMemory(Map.of());
-        BioHeaders reader = shared(sharedOptions());
-
-        VerifyResult direct = reader.verify(fasta, Kind.FASTA, source);
-        assertEquals(VerifyResult.Status.INVALID, direct.status());
-        assertEquals(1, direct.errors().size());
-        assertEquals("engine", direct.errors().get(0).rule());
-        assertTrue(direct.errors().get(0).message().contains("parent-link"),
-            direct.errors().get(0).message());
-        assertTrue(direct.parentLinkVerdicts().isEmpty());
-
-        Path file = dir.resolve("valid.fhr.fasta");
-        Files.write(file, fasta);
-        VerifyResult fromFile = reader.verifyFile(file, source);
-        assertEquals(VerifyResult.Status.INVALID, fromFile.status());
-        assertTrue(fromFile.errors().get(0).message().contains("parent-link"),
-            fromFile.errors().toString());
-        assertNull(fromFile.metadata());
+        Path file = Files.write(dir.resolve("valid.fhr.fasta"), fasta);
+        for (VerifyResult result : List.of(reader.verify(fasta, Kind.FASTA), reader.verifyFile(file))) {
+            assertEquals(VerifyResult.Status.INVALID, result.status());
+            assertEquals("engine", result.errors().get(0).rule());
+            assertTrue(result.errors().get(0).message().contains("no PRT draft lane"),
+                result.errors().toString());
+            assertNull(result.metadata());
+        }
     }
 
     @Test
-    void draftLaneRequestsAreRejectedInsteadOfForwarded() {
+    void theDraftsTheEngineHasDoNotChangeAReleasedRecord() {
         byte[] fasta = resource("fasta-lf.fhr.fasta");
         for (Options options : List.of(
                 Options.builder().enableSharedEngine(true).enableDraftContracts(true).build(),
-                Options.builder().enableSharedEngine(true).enableDraft("FHT").build())) {
-            VerifyResult result = shared(options).verify(fasta, Kind.FASTA);
-            assertEquals(VerifyResult.Status.INVALID, result.status());
-            assertFalse(result.isValid());
-            assertEquals(1, result.errors().size());
-            assertEquals("engine", result.errors().get(0).rule());
-            assertTrue(result.errors().get(0).message().contains("draft-lane"),
-                result.errors().get(0).message());
-            assertNull(result.metadata());
+                Options.builder().enableSharedEngine(true).enableDraft("FHT").build(),
+                Options.builder().enableSharedEngine(true).enableDraft("FHGM").build())) {
+            assertSameResult(shared(sharedOptions()).verify(fasta, Kind.FASTA),
+                shared(options).verify(fasta, Kind.FASTA));
         }
+    }
+
+    @Test
+    void aDraftReadingNamesTheRevisionTheEngineRead() {
+        String record = new String(resource("fasta-lf.fhr.fasta"), StandardCharsets.UTF_8)
+            .replaceFirst("schema: \\S+", "schema: " + SchemaBundle.getDefault().draft("FHT").citation());
+        VerifyResult result = shared(Options.builder().enableSharedEngine(true).enableDraft("FHT").build())
+            .verify(record.getBytes(StandardCharsets.UTF_8), Kind.FASTA);
+        Issue v7 = result.warnings().stream().filter(i -> i.rule().equals("V7")).findFirst()
+            .orElseThrow(() -> new AssertionError(result.issues().toString()));
+        assertTrue(v7.message().contains("4ddda69cbcbb3920a06ab657173c0198672cd7bf"), v7.message());
+        assertFalse(shared(sharedOptions()).verify(record.getBytes(StandardCharsets.UTF_8), Kind.FASTA)
+            .hasRule("V7"), "no draft is read unless its lane is open");
     }
 
     @Test

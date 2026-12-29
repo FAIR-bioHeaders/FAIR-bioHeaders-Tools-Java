@@ -223,6 +223,10 @@ public final class FhgmModels {
             return new Report(State.REJECT, base, issues, List.of(), Map.of(), warnings);
         }
 
+        if (options.sharedEngineEnabled()) {
+            return SharedEngine.models(data, predecessors, modelsKey, base, warnings);
+        }
+
         // K1: the transport overlay.
         issues.addAll(labelled(SchemaBundle.validate(transportOverlay, header), "K1"));
         JsonNode models = header.get(modelsKey);
