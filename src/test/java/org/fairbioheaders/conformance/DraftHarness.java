@@ -63,6 +63,12 @@ public final class DraftHarness {
 
     private final Path suiteDir;
     private final JsonNode manifest;
+    /** A release-form FHT citation: the w3id release or the shared repository's raw tag. */
+    private static final java.util.regex.Pattern RELEASED_FHT = java.util.regex.Pattern.compile(
+        "https://w3id\\.org/fair-bioheaders/fht/v[0-9.]+"
+            + "|https://raw\\.githubusercontent\\.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification"
+            + "/v[0-9.]+/fht\\.json");
+
     private final BioHeaders reader;
     private final boolean sharedEngine;
     private final String citation;
@@ -255,7 +261,8 @@ public final class DraftHarness {
             && citation.equals(result.metadata().path("schema").asString(null));
         boolean warned = result.hasRule("V7");
         // The engine stops at a value R13 refuses, before the contract (and so V7) is selected.
-        boolean stoppedAtYaml = sharedEngine && result.hasRule("R13");
+        boolean stoppedAtYaml = sharedEngine && result.hasRule("R13")
+            && "R13".equals(vector.path("rule").asString(""));
         if (draftRouted && !warned && !stoppedAtYaml) {
             problems.add("a record read through the draft lane must carry the V7 warning");
         }
@@ -289,7 +296,8 @@ public final class DraftHarness {
             .toList();
         // The engine's bundle has the released FHT 1.0 (specification v0.7.0), so a release-form
         // FHT citation it does not carry is an unsupported version there, not an unknown type.
-        boolean releasedFht = sharedEngine
+        boolean releasedFht = sharedEngine && result.metadata() != null
+            && RELEASED_FHT.matcher(result.metadata().path("schema").asString("")).matches()
             && result.status() == VerifyResult.Status.UNSUPPORTED_VERSION && codes.contains("V4");
         switch (vector.path("selfChecksum").asString("")) {
             case "matches" -> {

@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import io.github.fairbioheaders.core.FhCore;
 import io.github.fairbioheaders.core.FhEngine;
@@ -58,6 +59,10 @@ final class SharedEngine {
      */
     static final List<String> DRAFTS = List.of("FHT", "FHGM");
 
+    /** The rules about finding the header block and its one checksum line. */
+    private static final Set<String> UNREADABLE =
+        Set.of("engine", "INPUT.no-header", "R1", "R2", "R5", "R6", "R7", "R10", "G1");
+
     /** How much of a streamed file is handed to the engine at a time. */
     static final int CHUNK_BYTES = 1 << 20;
 
@@ -77,6 +82,9 @@ final class SharedEngine {
             return rejection;
         }
         Objects.requireNonNull(data, "data");
+        if (Gunzip.isGzip(data)) {
+            return stillGzip();
+        }
         return withParents(logged(call(options,
             engine -> engine.verify(data, FhCore.OP_VERIFY, container(kind)))), parents);
     }
@@ -121,6 +129,27 @@ final class SharedEngine {
         }
     }
 
+    /** In-memory input is decompressed bytes; the engine alone would inflate a layer unasked. */
+    private static VerifyResult stillGzip() {
+        return invalid("R2", "the bytes are still gzip: pass decompressed bytes, or the file itself"
+            + " to verifyFile");
+    }
+
+    /**
+     * Whether {@code result} is of a file whose header block or checksum line could not be read,
+     * so that no checksum it states or computes stands for the file.
+     */
+    private static boolean unreadable(VerifyResult result) {
+        return result.computedChecksum() == null || result.errors().stream().map(Issue::rule)
+            .anyMatch(rule -> UNREADABLE.contains(rule) || rule.startsWith("LIMIT."));
+    }
+
+    /** Whether the header block was read but its YAML was not (R8, R12, R13). */
+    private static boolean unreadableYaml(VerifyResult result) {
+        return result.errors().stream().map(Issue::rule).anyMatch(rule ->
+            rule.equals("R8") || rule.equals("R12") || rule.equals("R13") || rule.startsWith("YAML."));
+    }
+
     /** The engine's options: its FHT draft lane, when the caller opened it here. */
     private static String engineOptions(Options options) {
         return options.draftEnabled("FHT") ? "{\"draft_lanes\":[\"fht\"]}" : "";
@@ -138,10 +167,12 @@ final class SharedEngine {
 
     /**
      * {@code result} with a verdict for each {@code derivedFrom} link, where the caller supplied
-     * parents and the record is one whose contract could be selected for its container.
+     * parents and the record was read and its contract could be selected for its container. As in
+     * the default reader, the caller's parents are not consulted for any other record.
      */
     private static VerifyResult withParents(VerifyResult result, ParentLinks.ParentSource parents) {
         if (parents == null || result.metadata() == null || result.hasRule("R17")
+                || unreadable(result) || unreadableYaml(result)
                 || result.status() == VerifyResult.Status.UNSUPPORTED_VERSION) {
             return result;
         }
@@ -156,14 +187,17 @@ final class SharedEngine {
 
     /**
      * The checksum the engine computes for a parent file. Only the bytes matter here: a parent
-     * whose own record is invalid still has one.
+     * whose header can be read but whose record is invalid still has one.
+     *
+     * @throws IllegalArgumentException when the parent is not a readable headed file
+     * @throws UncheckedIOException when a path-backed parent cannot be read
+     * @throws IllegalStateException when the engine itself failed, which says nothing of the file
      */
     private static String parentChecksum(ParentLinks.Parent parent) {
         Options released = Options.defaults();
         VerifyResult result;
         if (parent.file() == null) {
-            result = call(released,
-                engine -> engine.verify(parent.data(), FhCore.OP_VERIFY, container(parent.kind())));
+            result = verify(parent.data(), parent.kind(), null, released);
         } else {
             try (InputStream in = BioHeaders.openForEngine(parent.file())) {
                 result = stream(in, parent.kind(), released);
@@ -171,7 +205,10 @@ final class SharedEngine {
                 throw new UncheckedIOException("cannot read parent file " + parent.file(), e);
             }
         }
-        if (result.computedChecksum() == null) {
+        if (result.hasRule("engine")) {
+            throw new IllegalStateException("cannot hash the supplied parent file: " + result.errors());
+        }
+        if (unreadable(result)) {
             throw new IllegalArgumentException("the supplied parent file is not a readable headed "
                 + parent.kind() + " file: " + result.errors());
         }
@@ -181,9 +218,35 @@ final class SharedEngine {
     /**
      * The FHGM model checks on the engine, against its copy of the pinned draft contracts, as a
      * {@link FhgmModels.Report}. {@code carrier} is the file's own verdict from {@link #verify}.
+     *
+     * <p>A predecessor that is no valid FHGFF3 file is a {@code B1} rejection carrying that file's
+     * verdict, after the rules about the file itself and the predecessors before it.
      */
     static FhgmModels.Report models(byte[] data, List<byte[]> predecessors, String modelsKey,
                                     VerifyResult carrier, List<Issue> warnings) {
+        for (int i = 0; i < predecessors.size(); i++) {
+            byte[] prior = Objects.requireNonNull(predecessors.get(i), "predecessor");
+            VerifyResult base = verify(prior, Kind.GFF3, null, Options.defaults());
+            if (base.isValid()) {
+                continue;
+            }
+            FhgmModels.Report before =
+                checkModels(data, predecessors.subList(0, i), modelsKey, carrier, warnings);
+            // Without the rest of the history K6 has no verdict yet; any other rejection stands.
+            if (before.state() == FhgmModels.State.REJECT
+                    && !before.issues().get(0).rule().equals("K6")) {
+                return before;
+            }
+            return new FhgmModels.Report(FhgmModels.State.REJECT, base, List.of(Issue.error("B1",
+                "a supplied predecessor snapshot fails the base FHGFF3 schema or its own checksum: "
+                    + base.errors())), before.modelIds(), Map.of(), warnings);
+        }
+        return checkModels(data, predecessors, modelsKey, carrier, warnings);
+    }
+
+    private static FhgmModels.Report checkModels(byte[] data, List<byte[]> predecessors,
+                                                 String modelsKey, VerifyResult carrier,
+                                                 List<Issue> warnings) {
         JsonNode document;
         try (FhEngine engine = FhCore.load().engine()) {
             document = JSON.readTree(engine.fhgmCheckModels(data, predecessors, true, "draft"));
@@ -195,8 +258,12 @@ final class SharedEngine {
         }
         JsonNode report = document.path("report");
         if (!"report".equals(text(document, "status")) || !report.isObject()) {
-            return rejected(carrier, List.of(Issue.error("engine",
-                "shared-engine gave no FHGM report: " + document)), warnings);
+            String reason = text(document.path("raised"), "message");
+            if (reason == null) {
+                reason = text(document.path("diagnostic"), "message");
+            }
+            return rejected(carrier, List.of(Issue.error("engine", "shared-engine gave no FHGM"
+                + " report (" + text(document, "status") + "): " + reason)), warnings);
         }
         boolean pass = "pass".equals(text(report, "model"));
         List<Issue> issues = new ArrayList<>();
@@ -213,8 +280,12 @@ final class SharedEngine {
         }
         Map<String, FhgmModels.PointerVerdict> pointers = new LinkedHashMap<>();
         for (JsonNode pointer : report.path("pointers")) {
-            pointers.put(text(pointer, "modelId"), "resolvable".equals(text(pointer, "verdict"))
+            boolean resolvable = "resolvable".equals(text(pointer, "verdict"));
+            pointers.put(text(pointer, "modelId"), resolvable
                 ? FhgmModels.PointerVerdict.RESOLVABLE : FhgmModels.PointerVerdict.UNRESOLVABLE);
+            if (!resolvable) {
+                break; // the first unresolvable pointer rejects the file; later ones are not listed
+            }
         }
         return new FhgmModels.Report(pass ? FhgmModels.State.PASS : FhgmModels.State.REJECT, carrier,
             issues, ids, pointers, warnings);
@@ -287,7 +358,7 @@ final class SharedEngine {
             status = VerifyResult.Status.VALID;
         } else if ("unsupported".equals(outcome)) {
             status = VerifyResult.Status.UNSUPPORTED_VERSION;
-        } else if ("invalid".equals(outcome)) {
+        } else if ("invalid".equals(outcome) || "limit".equals(outcome)) {
             status = VerifyResult.Status.INVALID;
         } else {
             status = VerifyResult.Status.INVALID;

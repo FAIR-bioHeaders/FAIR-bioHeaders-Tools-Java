@@ -148,14 +148,14 @@ Cells a reviewer should not have to guess about:
 
 * Released-contract acceptance: 228 of 291 shared vectors run; 63 declared
   not-run with reason 1 above.
-* Draft evidence, in the labelled `draft-vectors` job only (442 tests measured
+* Draft evidence, in the labelled `draft-vectors` job only (446 tests measured
   2026-12-29 on the pinned baseline: 144 FHT and FHGM vectors on the shared engine,
   and the 298 of 2026-11-19: 82 FHT vectors
   + 82 lane-off controls + 62 FHGM
   vectors + 10 FHGM rule tests + 16 FHGM verdict-precision tests + 16 FHGM
   carrier-citation cells + 18 second-round review cases + 2 ledgers + 10 FHT
   ECMA-whitespace cases = 298; released job
-  620 measured 2026-12-29, so 1062 in total),
+  623 measured 2026-12-29, so 1069 in total),
   each suite's receipt naming the contract commit and digest and the suite commit
   and manifest digest it measured. Neither count is added to the 291, and neither
   is a support claim; the FHGM figure scores the widened K4 semantics this library

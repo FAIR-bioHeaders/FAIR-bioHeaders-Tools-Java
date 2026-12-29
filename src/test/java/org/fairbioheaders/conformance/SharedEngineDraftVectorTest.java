@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.fairbioheaders.FhgmModels;
+import org.fairbioheaders.Issue;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestFactory;
@@ -55,6 +56,14 @@ class SharedEngineDraftVectorTest {
                 assertTrue(outcome.ran() && outcome.passed(), outcome.id() + ": " + outcome.detail());
                 FhgmModels.Report want = historical.report(vector);
                 FhgmModels.Report got = harness.report(vector);
+                // Wording only the engine has: without it a fallback would pass every line below.
+                for (Issue issue : got.issues()) {
+                    assertTrue(switch (issue.rule()) {
+                        case "K2" -> issue.message().contains("under draft contract v0.1");
+                        case "K4", "K5", "K6" -> issue.message().startsWith("Model '");
+                        default -> true;
+                    }, outcome.id() + " was not checked by the engine: " + issue);
+                }
                 assertEquals(want.modelIds(), got.modelIds(), outcome.id() + ": model IDs");
                 assertEquals(want.pointers(), got.pointers(), outcome.id() + ": pointer verdicts");
                 assertEquals(want.draftWarnings().toString(), got.draftWarnings().toString(), outcome.id());
