@@ -114,14 +114,12 @@ public final class BioHeaders {
             if (rejection != null) {
                 return rejection;
             }
-            byte[] data;
-            try {
-                data = readAll(file);
+            try (InputStream in = openForEngine(file)) {
+                return SharedEngine.verify(in, kind);
             } catch (Gunzip.FormatException e) {
                 return new VerifyResult(VerifyResult.Status.INVALID, null, null, null,
                     List.of(Issue.error("R1", "invalid gzip input: " + e.getMessage())));
             }
-            return SharedEngine.verify(data, kind, null, options);
         }
         try (InputStream in = open(file)) {
             return verify(() -> HeaderScan.of(kind, in), kind, parents);
@@ -137,6 +135,25 @@ public final class BioHeaders {
             raw.close();
             throw e;
         }
+    }
+
+    /**
+     * {@link #open} for the shared engine, which itself removes one gzip layer. Compression is
+     * one layer of transport (R1), so a file still gzip after {@link #open} removed a layer goes
+     * to the engine as it is on disk: the engine removes that layer and judges what is inside.
+     */
+    private static InputStream openForEngine(Path file) throws IOException {
+        InputStream in = new BufferedInputStream(open(file), 1 << 16);
+        try {
+            if (!Gunzip.startsWithMagic(in)) {
+                return in;
+            }
+        } catch (IOException | RuntimeException e) {
+            in.close();
+            throw e;
+        }
+        in.close();
+        return Files.newInputStream(file);
     }
 
     /** Verify already-read (decompressed) bytes of a given container. */

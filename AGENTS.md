@@ -30,8 +30,8 @@ development.
   `379facafef1356e42d6a1e567453db648a1287ab`) and Zenodo DOI
   `10.5281/zenodo.24943920`; current `main` work does not remove or rewrite it.
   This client remains a local snapshot. Its engine dependency is on Central.
-- This tree adds an **opt-in** FASTA verification slice on the shared Rust
-  engine through its Chicory Wasm JVM host
+- This tree has an **opt-in** FASTA, GFA and GFF3 verification path on the
+  shared Rust engine through its Chicory Wasm JVM host
   (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.10.0`, official
   `core-v0.10.0` release asset). It is not a new Java engine, adds no JNI and
   duplicates no validation rules or contract semantics. Run
@@ -39,14 +39,13 @@ development.
   dependency and verify the JAR and POM against the release hashes.
 - `Options.builder().enableSharedEngine(true)`, system property
   `org.fairbioheaders.sharedEngine`, environment variable
-  `FAIR_BIOHEADERS_SHARED_ENGINE`, and CLI `--shared-engine` select the slice.
+  `FAIR_BIOHEADERS_SHARED_ENGINE`, and CLI `--shared-engine` select it.
   `Options.defaults()` / `new BioHeaders()` remain the historical native Java
   reader; the default-behavior golden and its labelled-change discipline are
   unchanged.
-- Slice boundary: FASTA only, no parent-link checks, no non-FASTA containers,
-  no draft-lane option forwarding. Outside-slice requests return structured
-  `INVALID` issues labelled `engine`, never a silent fallback. The shared path
-  reads decompressed input whole via `BioHeaders.readAll` (1 GiB cap) and uses
+- Boundary: no parent-link checks and no draft-lane option forwarding yet.
+  Such requests return structured `INVALID` issues labelled `engine`, never a
+  silent fallback. `verifyFile` streams the decompressed input. The path uses
   `FhCore.load()` (precompiled bundled module); it does not use or qualify
   compiled-mode `new FhCore(module, true)` (Tools #338 remains engine-owned).
 - Pinned identities and measured evidence live in `docs/STATUS.md`;
@@ -243,7 +242,7 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   (bundled contracts + networknt validation + draft digest verification),
   `TypeRegistry`/`HeaderTypeDef` (header types as registry data), `Options`
   (the V7 draft opt-in knob and the opt-in shared-engine knob), `SharedEngine`
-  (opt-in FASTA slice on `fair-bioheaders-core-wasm` through Chicory; passes
+  (opt-in FASTA/GFA/GFF3 path on `fair-bioheaders-core-wasm` through Chicory; passes
   exact bytes to the engine and maps its report into `VerifyResult`/`Issue`),
   `DraftLog` (the `java.util.logging` channel for lane warnings),
   `UriSchemes`/`UriFields` (R14, field list derived from the contract being
@@ -273,8 +272,8 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   `sh scripts/verify-core-wasm.sh` first in fresh environments/CI.
 - Draft evidence is a separate tagged test group: `./mvnw test
   -DexcludedGroups=draft -Dfh.spec.dir=<spec>` is released-contract acceptance
-  (guard floor 374, measured 374 on 2026-12-18: 228 vectors plus shared-engine,
-  CLI/options and historical tests; measured 352 on 2026-11-19), and `./mvnw test -Dgroups=draft
+  (guard floor 607, measured 607 on 2026-12-29: 228 vectors on each reader plus shared-engine,
+  CLI/options and historical tests; measured 374 on 2026-12-18), and `./mvnw test -Dgroups=draft
   -Dfh.fht.dir=<FHT-Specification>/conformance
   -Dfh.fhgm.dir=<FHGM-Specification>/development/conformance` is rule V7 evidence
   (guard floor 288, measured 298 on 2026-11-19: the re-pin plus its two review rounds — 82 FHT vectors,

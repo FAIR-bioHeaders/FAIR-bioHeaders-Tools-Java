@@ -26,7 +26,7 @@ conformance-vector suite. See
 [docs/STATUS.md](docs/STATUS.md) for exactly what is implemented, the vector
 results, the opt-in shared-engine slice and the open gaps.
 
-## Shared Rust engine (opt-in FASTA slice, 2026-12-18)
+## Shared Rust engine (opt-in)
 
 Current development adds an opt-in verification path that runs the shared
 FAIR-bioHeaders Rust engine as a WebAssembly module on the JVM through its
@@ -44,10 +44,11 @@ adds no JNI or native library, and does not change the default reader.
 - **Opt in:** `Options.builder().enableSharedEngine(true)`, system property
   `-Dorg.fairbioheaders.sharedEngine=1`, environment variable
   `FAIR_BIOHEADERS_SHARED_ENGINE=1`, or CLI `verify --shared-engine FILE`.
-- **Slice:** FASTA verification only. Requests for GFA/GFF3, parent-link checks
+- **Coverage:** FASTA, GFA and GFF3 verification. Requests for parent-link checks
   or draft-lane options return structured `INVALID` issues labelled `engine`;
-  they never fall back silently to the historical reader. The shared path reads
-  the decompressed input whole (`BioHeaders.readAll`, 1 GiB cap) and uses
+  they never fall back silently to the historical reader. `verifyFile` streams
+  the decompressed input to the engine, so memory use does not grow with the
+  file, and uses
   `FhCore.load()`'s precompiled module; it does not use the runtime
   `new FhCore(module, true)` compilation mode tracked in Tools #338.
 - **Default unchanged:** `Options.defaults()` and `new BioHeaders()` keep the
@@ -154,7 +155,7 @@ ASM 9.9.1 (exact versions, licenses and provenance:
 
 Requirements: **Java 17 or later** (the toolchain is the Maven Wrapper —
 `./mvnw` downloads its pinned Maven; no system Maven needed). CI tests Temurin
-17 and 21; the shared-engine slice was verified locally on 2026-12-18 with
+17 and 21; the first shared-engine path was verified locally on 2026-12-18 with
 Homebrew OpenJDK 17.0.21.1. `maven.compiler.release` is 17, so language
 features stay at the Java 17 level.
 
@@ -166,7 +167,7 @@ sh scripts/verify-core-wasm.sh  # verify the Central JAR and POM against the rel
 ```
 
 The shared-engine tests exercise the pinned installed artifact, valid and
-invalid FASTA fixtures, gzip transport, structured out-of-slice rejections,
+invalid FASTA fixtures, gzip transport, files longer than one chunk, structured rejections,
 byte preservation and engine-handle cleanup. The default-reader golden is
 unchanged.
 
@@ -226,9 +227,9 @@ in [AGENTS.md](AGENTS.md) names the internals.
 | --- | --- | --- |
 | `BioHeaders()` / `BioHeaders(Options)` / `BioHeaders(SchemaBundle)` | constructors | default = released contracts only, historical reader and environment-independent; `Options` carries the draft and shared-engine opt-ins |
 | `verifyFile(Path)` | reads, checksums, selects and validates | `VerifyResult`; throws `IOException` when the file cannot be read |
-| `verifyFile(Path, ParentLinks.ParentSource)` | as above, with parent bytes for FHT draft rule C3 (parent links are out of the shared-engine slice and rejected with an `engine` error when enabled) | `VerifyResult` with `parentLinkVerdicts()` |
+| `verifyFile(Path, ParentLinks.ParentSource)` | as above, with parent bytes for FHT draft rule C3 (the shared-engine path does not cover parent links yet; they are rejected with an `engine` error when enabled) | `VerifyResult` with `parentLinkVerdicts()` |
 | `verify(byte[], Kind)` / `verify(byte[], Kind, ParentSource)` | in-memory bytes; `Kind` is `FASTA`, `GFA` or `GFF3` (or use `kindFor(String)` from a file name) | `VerifyResult` |
-| `Options.builder().enableSharedEngine(true)` | opt in to the shared Rust engine FASTA slice (`-Dorg.fairbioheaders.sharedEngine=1`, `FAIR_BIOHEADERS_SHARED_ENGINE=1`, CLI `--shared-engine`) | non-FASTA containers, parent links and draft-lane options are rejected as structured `engine` issues; default remains the historical reader |
+| `Options.builder().enableSharedEngine(true)` | opt in to the shared Rust engine (`-Dorg.fairbioheaders.sharedEngine=1`, `FAIR_BIOHEADERS_SHARED_ENGINE=1`, CLI `--shared-engine`) | parent links and draft-lane options are rejected as structured `engine` issues; default remains the historical reader |
 | `readableTypes()` / `declaredDraftTypes()` / `options()` | registry views | which header types this build can select, and which drafts are declared (declared ≠ supported) |
 | `VerifyResult.isValid()` / `.status()` | quick verdict | `true` only for checksum match plus contract validity; `status()` is `VALID`, `INVALID` or `UNSUPPORTED_VERSION` |
 | `statedChecksum()` / `computedChecksum()` | base64 SHA-512/256 strings, exact comparison | null `stated` when the file carries no checksum line |
@@ -262,7 +263,7 @@ for (var issue : result.issues()) {
     System.out.println(issue);                       // rule-labelled errors/warnings
 }
 
-// Opt in to the shared Rust Wasm engine's FASTA verification slice:
+// Opt in to verification on the shared Rust engine:
 VerifyResult shared = new BioHeaders(
     Options.builder().enableSharedEngine(true).build())
     .verifyFile(Path.of("genome.fhr.fasta"));

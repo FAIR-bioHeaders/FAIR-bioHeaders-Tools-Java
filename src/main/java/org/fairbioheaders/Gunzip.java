@@ -68,11 +68,16 @@ final class Gunzip extends InputStream {
      * {@code in} must support mark/reset (a {@link java.io.BufferedInputStream} does).
      */
     static InputStream maybeDecompress(InputStream in) throws IOException {
+        return startsWithMagic(in) ? new Gunzip(in) : in;
+    }
+
+    /** True when {@code in}, which must support mark/reset, starts with the gzip magic. */
+    static boolean startsWithMagic(InputStream in) throws IOException {
         in.mark(2);
         int a = in.read();
         int b = a < 0 ? -1 : in.read();
         in.reset();
-        return a == 0x1F && b == 0x8B ? new Gunzip(in) : in;
+        return a == 0x1F && b == 0x8B;
     }
 
     /**

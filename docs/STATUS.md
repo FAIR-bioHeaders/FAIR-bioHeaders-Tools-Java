@@ -186,22 +186,23 @@ counts — verified 2026-11-14.)
 | `jsonld` | 37 | 0 | — | not implemented |
 | **total** | **291** | **228** | **228** | 0 |
 
-The released-contract job totals **374 test executions** (228 shared vectors +
-146 unit/integration/CLI JUnit tests), **0 failures, 0 skipped** as measured on
-2026-12-18 with JDK 17.0.21.1 and the specification pinned at tag `v0.6.0`
+The released-contract job totals **607 test executions** (228 shared vectors on
+each of the two readers + 151 unit/integration/CLI JUnit tests), **0 failures,
+0 skipped** as measured on 2026-12-29 with JDK 21.0 and the specification pinned at tag `v0.6.0`
 (manifest SHA-256 `cdbb79b1fbfda52b27a9f54b73d3bae1efb662efcbb4c41ba02b9e3be40a51e1`);
-earlier receipts recorded 318 (2026-11-16), 351 (2026-11-18) and 352
-(2026-11-19). `ReportBoundConsistencyTest` checks that the documented guard
+earlier receipts recorded 318 (2026-11-16), 351 (2026-11-18), 352
+(2026-11-19) and 374 (2026-12-18). `ReportBoundConsistencyTest` checks that the documented guard
 floors match the `# guard-bound:`-marked `assert-reports.sh` invocations in
-`build.yml` (374 released, 288 draft), and that the documented split and total
+`build.yml` (607 released, 288 draft), and that the documented split and total
 agree with the bounds row. These are text-consistency checks, not comparisons
 with live report totals. (JDK 17.0.21.1 and 27.0.1.1 locally, Temurin 17 and
 21 in CI on ubuntu-latest and macos-latest). The draft job adds **298** (82 FHT
 draft vectors, 82 lane-off controls, 62 FHGM draft vectors, 10 FHGM rule tests,
 16 FHGM verdict-precision tests, 16 FHGM carrier-citation cells, 18
 second-round review cases, 2 ledgers, and 10 FHT ECMA-whitespace cases from
-`#16`) for **672 measured in total on the pinned baseline** (374 + 298), on JDK
-17.0.21.1; the historical 2026-11-19 total was 650 (352 + 298). **Baseline matters when quoting these numbers**: the same tree run
+`#16`) for **905 measured in total on the pinned baseline** (607 + 298), on JDK
+21.0 on 2026-12-29; the 2026-12-18 total was 672, on JDK 17.0.21.1, and the
+2026-11-19 total 650. **Baseline matters when quoting these numbers**: the same tree run
 against FAIR-bioHeaders-Specification's live `main` instead of the pinned `v0.6.0`
 tag measures 607 tests with 7 failures (five shared-suite additions plus two
 ledger/golden totals) — that is not a defect in the draft lane, it is what pinning a
@@ -852,6 +853,24 @@ CLI paths verified the pinned FASTA fixture. The opt-in path rejected an
 appended sequence line with exit 1 and R3. Reader policy matched 64 cases
 and 254 current carriers, with 65 unsupported JSON-LD/microdata cases not run.
 The default reader and the Java client's local snapshot version are unchanged.
+
+## Shared engine: GFA, GFF3 and streaming (2026-12-29)
+
+The opt-in path now verifies GFA and GFF3 as well as FASTA, and `verifyFile`
+streams the decompressed input to the engine 1 MiB at a time instead of
+holding it whole (the former 1 GiB cap does not apply). Parent links and
+draft-lane options are still refused with an `engine` error. The default
+reader and its golden are unchanged.
+
+`SharedEngineVectorTest` runs the 228 file vectors of specification v0.6.0 on
+the engine: each meets the manifest, gets the default reader's verdict, and
+reads the same as a stream and from memory. Issue labels and wording are the
+engine's own. A contract violation is `P1` for FHP, `G2` for FHGFF3 and
+`SCHEMA.<type>` or `R15` elsewhere, where the default reader says `schema`; a
+header of another type is `R17` where it says `container`.
+
+Released job: 607 tests, no failures or skips (JDK 21.0, Linux x86-64).
+Not measured here: speed. Every call loads its own engine instance.
 
 ## Shared Rust WebAssembly engine opt-in slice (2026-12-18)
 

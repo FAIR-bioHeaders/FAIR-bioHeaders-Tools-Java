@@ -48,11 +48,17 @@ public final class ConformanceHarness {
 
     private final Path specDir;
     private final JsonNode manifest;
-    private final BioHeaders verifier = new BioHeaders();
+    private final BioHeaders verifier;
     private final Set<String> canonicalEvidenceIds = new java.util.HashSet<>();
     public Set<String> canonicalEvidenceIds() { return Set.copyOf(canonicalEvidenceIds); }
 
     public ConformanceHarness() {
+        this(new BioHeaders());
+    }
+
+    /** The suite run by {@code verifier}, for example one opted in to the shared engine. */
+    public ConformanceHarness(BioHeaders verifier) {
+        this.verifier = verifier;
         this.specDir = locateSpec();
         if (vectorsAvailable()) {
             this.manifest = JSON.readTree(specDir.resolve("conformance/manifest.json").toFile());
@@ -198,7 +204,7 @@ public final class ConformanceHarness {
             if ((retiredValid || v.has("rule")) && !result.isValid()) {
                 String rule = retiredValid ? "R4" : v.get("rule").asString();
                 Set<String> accepted = evidenceFor(rule);
-                if (result.errors().stream().noneMatch(i -> accepted.contains(i.rule()))) {
+                if (result.errors().stream().noneMatch(i -> accepted.contains(label(i)))) {
                     problems.add("expected an error for rule " + rule + " (labels " + accepted
                         + "), got " + result.errors().stream().map(Issue::rule).distinct().toList());
                 }
@@ -209,11 +215,20 @@ public final class ConformanceHarness {
     }
 
     /**
+     * An issue's label, with the names the shared engine gives a contract violation read as the
+     * historical {@code schema}: {@code P1} (FHP), {@code G2} (FHGFF3) and {@code SCHEMA.<type>}.
+     */
+    private static String label(Issue issue) {
+        String rule = issue.rule();
+        return rule.equals("P1") || rule.equals("G2") || rule.startsWith("SCHEMA.") ? "schema" : rule;
+    }
+
+    /**
      * The issue labels that count as evidence that a vector failed for the rule the manifest names.
      * Most rules are checked by name. The rules a released contract enforces (P1, P2, G2, G3, R15,
      * and the selection rules V1-V3, V5 and V6, whose failure shows as the record not satisfying
      * the contract it selected) surface as {@code schema} errors from the validator, so a schema
-     * error is their evidence; a GFF3 header citing another type is refused as the wrong
+     * error is their evidence (see {@link #label} for the shared engine's names); a GFF3 header citing another type is refused as the wrong
      * container before any validation (G3). R1 and R4 define which bytes are hashed and how the digest is
      * written, so a file that breaks them states a checksum that does not match the covered bytes
      * (R3) or is not a canonical 44-character value (R5). G1 also defines where the GFF3 header
