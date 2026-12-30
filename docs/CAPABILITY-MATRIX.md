@@ -155,7 +155,7 @@ Cells a reviewer should not have to guess about:
   vectors + 10 FHGM rule tests + 16 FHGM verdict-precision tests + 16 FHGM
   carrier-citation cells + 18 second-round review cases + 2 ledgers + 10 FHT
   ECMA-whitespace cases = 298; released job
-  623 measured 2026-12-29, so 1072 in total),
+  628 measured 2026-12-29, so 1077 in total),
   each suite's receipt naming the contract commit and digest and the suite commit
   and manifest digest it measured. Neither count is added to the 291, and neither
   is a support claim; the FHGM figure scores the widened K4 semantics this library

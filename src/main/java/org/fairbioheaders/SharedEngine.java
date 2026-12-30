@@ -130,8 +130,10 @@ final class SharedEngine {
 
     private static <X extends Exception> VerifyResult call(Options options, Operation<X> operation)
             throws X {
-        try (FhEngine engine = FhCore.load().engine(engineOptions(options))) {
-            return mapReport(operation.report(engine));
+        try (EnginePool.Lease lease = EnginePool.borrow(engineOptions(options))) {
+            VerifyResult result = mapReport(operation.report(lease.engine()));
+            lease.keep();
+            return result;
         } catch (FhException e) {
             return failure(e);
         } catch (RuntimeException e) {
@@ -247,8 +249,9 @@ final class SharedEngine {
         }
         List<byte[]> priors = supplied == 0 ? List.of() : predecessors.subList(0, supplied);
         FhgmModels.Report report;
-        try (FhEngine engine = FhCore.load().engine()) {
-            report = models(engine, data, priors, modelsKey, carrier, warnings);
+        try (EnginePool.Lease lease = EnginePool.borrow("")) {
+            report = models(lease.engine(), data, priors, modelsKey, carrier, warnings);
+            lease.keep();
         } catch (FhException e) {
             report = rejected(carrier, failure(e).issues(), warnings);
         } catch (RuntimeException e) {
