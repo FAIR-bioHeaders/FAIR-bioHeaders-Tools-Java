@@ -186,22 +186,22 @@ counts — verified 2026-11-14.)
 | `jsonld` | 37 | 0 | — | not implemented |
 | **total** | **291** | **228** | **228** | 0 |
 
-The released-contract job totals **623 test executions** (228 shared vectors on
-each of the two readers + 167 unit/integration/CLI JUnit tests), **0 failures,
+The released-contract job totals **629 test executions** (228 shared vectors on
+each of the two readers + 173 unit/integration/CLI JUnit tests), **0 failures,
 0 skipped** as measured on 2026-12-29 with JDK 21.0 and the specification pinned at tag `v0.6.0`
 (manifest SHA-256 `cdbb79b1fbfda52b27a9f54b73d3bae1efb662efcbb4c41ba02b9e3be40a51e1`);
 earlier receipts recorded 318 (2026-11-16), 351 (2026-11-18), 352
 (2026-11-19) and 374 (2026-12-18). `ReportBoundConsistencyTest` checks that the documented guard
 floors match the `# guard-bound:`-marked `assert-reports.sh` invocations in
-`build.yml` (623 released, 449 draft), and that the documented split and total
+`build.yml` (629 released, 450 draft), and that the documented split and total
 agree with the bounds row. These are text-consistency checks, not comparisons
 with live report totals. (JDK 17.0.21.1 and 27.0.1.1 locally, Temurin 17 and
-21 in CI on ubuntu-latest and macos-latest). The draft job adds **449** (144 FHT and
+21 in CI on ubuntu-latest and macos-latest). The draft job adds **450** (144 FHT and
 FHGM vectors on the shared engine, 82 FHT
 draft vectors, 82 lane-off controls, 62 FHGM draft vectors, 10 FHGM rule tests,
 16 FHGM verdict-precision tests, 16 FHGM carrier-citation cells, 18
 second-round review cases, 2 ledgers, and 10 FHT ECMA-whitespace cases from
-`#16`) for **1072 measured in total on the pinned baseline** (623 + 449), on JDK
+`#16`) for **1079 measured in total on the pinned baseline** (629 + 450), on JDK
 21.0 on 2026-12-29; the 2026-12-18 total was 672, on JDK 17.0.21.1, and the
 2026-11-19 total 650. **Baseline matters when quoting these numbers**: the same tree run
 against FAIR-bioHeaders-Specification's live `main` instead of the pinned `v0.6.0`
@@ -855,6 +855,27 @@ appended sequence line with exit 1 and R3. Reader policy matched 64 cases
 and 254 current carriers, with 65 unsupported JSON-LD/microdata cases not run.
 The default reader and the Java client's local snapshot version are unchanged.
 
+## Shared engine: engine reuse (2026-12-29)
+
+`EnginePool` keeps up to 4 idle engines for each set of options. An engine is
+lent to one caller at a time and is kept only when its call ended normally and
+its WebAssembly memory stayed under 32 MiB; after any exception or `engine`
+issue it is dropped.
+Idle engines are softly referenced, so the garbage collector may take them.
+`EnginePoolTest` covers reuse, failures, growth and six threads on one reader.
+
+Measured on one small FASTA file through `BioHeaders.verify` (JDK 21.0, Linux
+x86-64, 8 processors, one run):
+
+| | default reader | engine before | engine now |
+|---|---|---|---|
+| first call | 60 ms | 892 ms | 906 ms |
+| median of 60 later calls | 0.8 ms | 126 ms | 7 ms |
+| 200 calls on 4 threads | 44 ms | 8.5 s | 1.1 s |
+
+Large files are unchanged: the engine reads about 80 MB/s through WebAssembly.
+Released job: 629 tests; draft job: 450 tests; no failures or skips.
+
 ## Shared engine: parent links, drafts and gene models (2026-12-29)
 
 The opt-in path now does everything the default reader does.
@@ -896,7 +917,8 @@ engine's own. A contract violation is `P1` for FHP, `G2` for FHGFF3 and
 header of another type is `R17` where it says `container`.
 
 Released job: 607 tests, no failures or skips (JDK 21.0, Linux x86-64).
-Not measured here: speed. Every call loads its own engine instance.
+Not measured here: speed. Every call loaded its own engine instance; see the
+section on engine reuse.
 
 ## Shared Rust WebAssembly engine opt-in slice (2026-12-18)
 
@@ -994,7 +1016,7 @@ Observed shared-engine behavior (parity probe and `SharedEngineTest`):
 - GFA/GFF3, parent links and draft-lane options: structured `engine` errors
   without metadata or fallback;
 - input byte arrays and files are unchanged by verification;
-- engine handles are closed per call (`engine.close()` makes subsequent use
+- engine handles were closed per call until `EnginePool` (2026-12-29) (`engine.close()` makes subsequent use
   throw `FhException` `invalid-handle` code 2; double close is safe); the
   Chicory per-instance worker thread is a daemon owned by the engine host and
   exits after its idle timeout.
