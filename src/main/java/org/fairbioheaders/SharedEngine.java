@@ -18,8 +18,11 @@ import java.util.Set;
 import io.github.fairbioheaders.core.FhCore;
 import io.github.fairbioheaders.core.FhEngine;
 import io.github.fairbioheaders.core.FhException;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Opt-in adapter that verifies FASTA, GFA and GFF3 on the shared Rust engine through its
@@ -66,7 +69,15 @@ final class SharedEngine {
     /** How much of a streamed file is handed to the engine at a time. */
     static final int CHUNK_BYTES = 1 << 20;
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    /**
+     * Reads the engine's reports. A long number or name in one is the file's own, already inside
+     * the engine's limits, so Jackson's limits for untrusted input would refuse valid files.
+     */
+    private static final ObjectMapper JSON = JsonMapper.builder(JsonFactory.builder()
+        .streamReadConstraints(StreamReadConstraints.builder()
+            .maxNumberLength(Integer.MAX_VALUE).maxNameLength(Integer.MAX_VALUE)
+            .maxStringLength(Integer.MAX_VALUE).build())
+        .build()).build();
 
     private SharedEngine() {
     }
@@ -83,7 +94,7 @@ final class SharedEngine {
         }
         Objects.requireNonNull(data, "data");
         if (Gunzip.isGzip(data)) {
-            return stillGzip();
+            return stillGzip(kind);
         }
         return withParents(logged(call(options,
             engine -> engine.verify(data, FhCore.OP_VERIFY, container(kind)))), parents);
@@ -130,8 +141,8 @@ final class SharedEngine {
     }
 
     /** In-memory input is decompressed bytes; the engine alone would inflate a layer unasked. */
-    private static VerifyResult stillGzip() {
-        return invalid("R2", "the bytes are still gzip: pass decompressed bytes, or the file itself"
+    private static VerifyResult stillGzip(Kind kind) {
+        return invalid(kind == Kind.GFF3 ? "G1" : "R2", "the bytes are still gzip: pass decompressed bytes, or the file itself"
             + " to verifyFile");
     }
 
@@ -141,16 +152,20 @@ final class SharedEngine {
      */
     private static boolean unreadable(VerifyResult result) {
         return result.computedChecksum() == null || result.errors().stream().map(Issue::rule)
-            .anyMatch(rule -> UNREADABLE.contains(rule) || rule.startsWith("LIMIT."));
+            .anyMatch(rule -> UNREADABLE.contains(rule) || rule.startsWith("LIMIT.header-"));
     }
 
-    /** Whether the header block was read but its YAML was not (R8, R12, R13). */
+    /** Whether the header block was read but its YAML was not (R8, R12, R13, the YAML limits). */
     private static boolean unreadableYaml(VerifyResult result) {
         return result.errors().stream().map(Issue::rule).anyMatch(rule ->
-            rule.equals("R8") || rule.equals("R12") || rule.equals("R13") || rule.startsWith("YAML."));
+            rule.equals("R8") || rule.equals("R12") || rule.equals("R13") || rule.startsWith("YAML.")
+                || rule.startsWith("LIMIT."));
     }
 
-    /** The engine's options: its FHT draft lane, when the caller opened it here. */
+    /**
+     * The engine's options: its FHT draft lane, when the caller opened it here. FHGM has no lane:
+     * a file never cites it, so on either reader it changes only {@link FhgmModels}.
+     */
     private static String engineOptions(Options options) {
         return options.draftEnabled("FHT") ? "{\"draft_lanes\":[\"fht\"]}" : "";
     }
@@ -219,43 +234,70 @@ final class SharedEngine {
      * The FHGM model checks on the engine, against its copy of the pinned draft contracts, as a
      * {@link FhgmModels.Report}. {@code carrier} is the file's own verdict from {@link #verify}.
      *
-     * <p>A predecessor that is no valid FHGFF3 file is a {@code B1} rejection carrying that file's
-     * verdict, after the rules about the file itself and the predecessors before it.
+     * <p>The rules about the file itself come first, then each predecessor in order: one that is no
+     * valid FHGFF3 file is a {@code B1} rejection carrying that predecessor's verdict. An engine
+     * failure is an {@code engine} rejection, which says nothing of any file.
      */
     static FhgmModels.Report models(byte[] data, List<byte[]> predecessors, String modelsKey,
                                     VerifyResult carrier, List<Issue> warnings) {
+        int supplied = 0;
+        while (predecessors != null && supplied < predecessors.size()
+                && predecessors.get(supplied) != null) {
+            supplied++;
+        }
+        List<byte[]> priors = supplied == 0 ? List.of() : predecessors.subList(0, supplied);
+        FhgmModels.Report report;
+        try (FhEngine engine = FhCore.load().engine()) {
+            report = models(engine, data, priors, modelsKey, carrier, warnings);
+        } catch (FhException e) {
+            report = rejected(carrier, failure(e).issues(), warnings);
+        } catch (RuntimeException e) {
+            report = rejected(carrier, List.of(Issue.error("engine", "shared-engine call failed: "
+                + e.getClass().getSimpleName() + ": " + e.getMessage())), warnings);
+        }
+        if ((predecessors == null || supplied < predecessors.size()) && !stands(report)) {
+            throw new NullPointerException("predecessor");
+        }
+        return report;
+    }
+
+    /** Whether {@code report} is a rejection that more history cannot change: any but K6. */
+    private static boolean stands(FhgmModels.Report report) {
+        return report.state() == FhgmModels.State.REJECT
+            && !report.issues().get(0).rule().equals("K6");
+    }
+
+    private static FhgmModels.Report models(FhEngine engine, byte[] data, List<byte[]> predecessors,
+                                            String modelsKey, VerifyResult carrier,
+                                            List<Issue> warnings) {
+        FhgmModels.Report own = checkModels(engine, data, List.of(), modelsKey, carrier, warnings);
+        if (predecessors.isEmpty() || stands(own)) {
+            return own;
+        }
         for (int i = 0; i < predecessors.size(); i++) {
-            byte[] prior = Objects.requireNonNull(predecessors.get(i), "predecessor");
-            VerifyResult base = verify(prior, Kind.GFF3, null, Options.defaults());
+            byte[] prior = predecessors.get(i);
+            VerifyResult base = Gunzip.isGzip(prior) ? stillGzip(Kind.GFF3)
+                : mapReport(engine.verify(prior, FhCore.OP_VERIFY, FhCore.C_GFF3));
             if (base.isValid()) {
                 continue;
             }
-            FhgmModels.Report before =
-                checkModels(data, predecessors.subList(0, i), modelsKey, carrier, warnings);
-            // Without the rest of the history K6 has no verdict yet; any other rejection stands.
-            if (before.state() == FhgmModels.State.REJECT
-                    && !before.issues().get(0).rule().equals("K6")) {
-                return before;
+            if (base.hasRule("engine")) {
+                return rejected(carrier, base.errors(), warnings);
             }
-            return new FhgmModels.Report(FhgmModels.State.REJECT, base, List.of(Issue.error("B1",
-                "a supplied predecessor snapshot fails the base FHGFF3 schema or its own checksum: "
-                    + base.errors())), before.modelIds(), Map.of(), warnings);
+            FhgmModels.Report before = i == 0 ? own : checkModels(engine, data,
+                predecessors.subList(0, i), modelsKey, carrier, warnings);
+            return stands(before) ? before : new FhgmModels.Report(FhgmModels.State.REJECT, base,
+                List.of(Issue.error("B1", "a supplied predecessor snapshot fails the base FHGFF3"
+                    + " schema or its own checksum: " + base.errors())), own.modelIds(), Map.of(),
+                warnings);
         }
-        return checkModels(data, predecessors, modelsKey, carrier, warnings);
+        return checkModels(engine, data, predecessors, modelsKey, carrier, warnings);
     }
 
-    private static FhgmModels.Report checkModels(byte[] data, List<byte[]> predecessors,
-                                                 String modelsKey, VerifyResult carrier,
-                                                 List<Issue> warnings) {
-        JsonNode document;
-        try (FhEngine engine = FhCore.load().engine()) {
-            document = JSON.readTree(engine.fhgmCheckModels(data, predecessors, true, "draft"));
-        } catch (FhException e) {
-            return rejected(carrier, failure(e).issues(), warnings);
-        } catch (RuntimeException e) {
-            return rejected(carrier, List.of(Issue.error("engine", "shared-engine call failed: "
-                + e.getClass().getSimpleName() + ": " + e.getMessage())), warnings);
-        }
+    private static FhgmModels.Report checkModels(FhEngine engine, byte[] data,
+                                                 List<byte[]> predecessors, String modelsKey,
+                                                 VerifyResult carrier, List<Issue> warnings) {
+        JsonNode document = JSON.readTree(engine.fhgmCheckModels(data, predecessors, true, "draft"));
         JsonNode report = document.path("report");
         if (!"report".equals(text(document, "status")) || !report.isObject()) {
             String reason = text(document.path("raised"), "message");

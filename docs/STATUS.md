@@ -193,15 +193,15 @@ each of the two readers + 167 unit/integration/CLI JUnit tests), **0 failures,
 earlier receipts recorded 318 (2026-11-16), 351 (2026-11-18), 352
 (2026-11-19) and 374 (2026-12-18). `ReportBoundConsistencyTest` checks that the documented guard
 floors match the `# guard-bound:`-marked `assert-reports.sh` invocations in
-`build.yml` (623 released, 446 draft), and that the documented split and total
+`build.yml` (623 released, 449 draft), and that the documented split and total
 agree with the bounds row. These are text-consistency checks, not comparisons
 with live report totals. (JDK 17.0.21.1 and 27.0.1.1 locally, Temurin 17 and
-21 in CI on ubuntu-latest and macos-latest). The draft job adds **446** (144 FHT and
+21 in CI on ubuntu-latest and macos-latest). The draft job adds **449** (144 FHT and
 FHGM vectors on the shared engine, 82 FHT
 draft vectors, 82 lane-off controls, 62 FHGM draft vectors, 10 FHGM rule tests,
 16 FHGM verdict-precision tests, 16 FHGM carrier-citation cells, 18
 second-round review cases, 2 ledgers, and 10 FHT ECMA-whitespace cases from
-`#16`) for **1069 measured in total on the pinned baseline** (623 + 446), on JDK
+`#16`) for **1072 measured in total on the pinned baseline** (623 + 449), on JDK
 21.0 on 2026-12-29; the 2026-12-18 total was 672, on JDK 17.0.21.1, and the
 2026-11-19 total 650. **Baseline matters when quoting these numbers**: the same tree run
 against FAIR-bioHeaders-Specification's live `main` instead of the pinned `v0.6.0`
@@ -873,9 +873,12 @@ The opt-in path now does everything the default reader does.
   draft bytes. The 62 suite vectors, and the damaged predecessors of
   `SharedEngineFhgmTest`, get the same verdict, model IDs and pointer verdicts
   as the historical checker; the wording of reasons can differ.
+- **YAML limits.** The engine refuses a header with too many or too deeply nested
+  YAML nodes (`LIMIT.yaml-nodes`, `LIMIT.yaml-depth`), which the default reader
+  may accept. A parent over them is still hashed; a predecessor over them is `B1`.
 
 The command line still hashes `--parent FILE` candidates with the default
-reader's code. Released job: 623 tests; draft job: 446 tests; no failures or
+reader's code. Released job: 623 tests; draft job: 449 tests; no failures or
 skips (JDK 21.0, Linux x86-64).
 
 ## Shared engine: GFA, GFF3 and streaming (2026-12-29)

@@ -69,7 +69,7 @@ git -C fhgm-pin checkout 06176262f9824f26d974a15d8feeebde1fbeb0a8
 
 # 4. The reports guard, exactly as CI runs it.
 sh .github/scripts/assert-reports.sh 623          # released job
-sh .github/scripts/assert-reports.sh 446   # draft job (bound marked '# guard-bound: draft' in build.yml)
+sh .github/scripts/assert-reports.sh 449   # draft job (bound marked '# guard-bound: draft' in build.yml)
 #   Maven alone is NOT the enforcement: a drifted checkout yields skips and BUILD SUCCESS.
 #   This guard is the step that rejects skips, alongside the receipt greps in build.yml.
 sh .github/scripts/ci-guards-dryrun.sh            # local dry run of the CI shell guards
@@ -115,7 +115,7 @@ run is reported as not tested, not as supported.
 | default-behavior receipt | `build.yml` | `target/default-behavior-golden.properties` is missing, or `vectorsCompared≠228`, `documentsCompared≠47`, `selectionCasesCompared≠304`, `kindsCompared≠18` |
 | golden equality | `DefaultBehaviorGoldenTest` | the recomputed fingerprint differs by even one byte from the golden generated from commit `237da6c` |
 | acceptance ledger | `AcceptanceLedgerTest` + `build.yml` | the shared manifest is not 291 vectors, the run set is not 228, anything fails, or a format is not run without a declared reason |
-| report guard | `.github/scripts/assert-reports.sh` | no report directory, no `TEST-*.xml`, a class that executed 0 tests, any skip, any failure/error, or an aggregate below the job's bound. Machine-readable bounds row: guard-bound: released=623, measured=623; guard-bound: draft=446, measured=446 (measured 2026-12-29, JDK 21.0: released on pinned spec `v0.6.0`, draft on checkouts `86438f21`/`06176262`). The bounds are single-sourced at the `# guard-bound:`-marked invocations in `build.yml`; `ReportBoundConsistencyTest` fails if the workflow and this row ever disagree, or if a floor rises above its own measurement. |
+| report guard | `.github/scripts/assert-reports.sh` | no report directory, no `TEST-*.xml`, a class that executed 0 tests, any skip, any failure/error, or an aggregate below the job's bound. Machine-readable bounds row: guard-bound: released=623, measured=623; guard-bound: draft=449, measured=449 (measured 2026-12-29, JDK 21.0: released on pinned spec `v0.6.0`, draft on checkouts `86438f21`/`06176262`). The bounds are single-sourced at the `# guard-bound:`-marked invocations in `build.yml`; `ReportBoundConsistencyTest` fails if the workflow and this row ever disagree, or if a floor rises above its own measurement. |
 | shared-engine artifact/provenance | `SharedEngineTest` | the installed `fair-bioheaders-core-wasm` jar, embedded module, engine info/provenance or pinned fixture digests differ from `SharedEngine` constants and `docs/STATUS.md`; or default routing changes |
 | shared-engine vectors | `SharedEngineVectorTest` | a file vector misses its manifest verdict on the shared engine, gets another verdict than the historical reader, or reads differently as a stream than from memory |
 | shared-engine boundary | `SharedEngineTest`, `CliTest` | a draft the engine does not carry silently falls back instead of returning structured `engine` errors; or input bytes/files are mutated |

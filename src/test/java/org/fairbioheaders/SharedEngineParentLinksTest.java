@@ -39,9 +39,7 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
         String truth = Fixtures.statedChecksum(parent);
         Path plain = Files.write(dir.resolve("parent.fhr.fasta"), parent);
         Path gzip = dir.resolve("parent.fhr.fasta.gz");
-        try (var out = new java.util.zip.GZIPOutputStream(Files.newOutputStream(gzip))) {
-            out.write(parent);
-        }
+        Files.write(gzip, gzip(parent));
         Path child = Files.write(dir.resolve("child.fhgff3.gff3"), Fixtures.fhgff3LinkedTo(truth));
         for (Path file : new Path[] {plain, gzip}) {
             VerifyResult result = reader().verifyFile(child,
@@ -120,6 +118,11 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
         Map<String, byte[]> hashed = new LinkedHashMap<>();
         hashed.put("unchanged", good);
         hashed.put("another sequence", with(good, "ACGT", "ACGA"));
+        hashed.put("a long integer", with(good, genome, "x-long: " + "1".repeat(6000) + "\n;~ " + genome));
+        hashed.put("more YAML nodes than the engine reads", with(good, genome,
+            "x-many: [" + "1,".repeat(30_000) + "1]\n;~ " + genome));
+        hashed.put("deeper YAML than the engine reads", with(good, genome,
+            "x-deep: " + "[".repeat(200) + "]".repeat(200) + "\n;~ " + genome));
         hashed.put("YAML that does not parse", with(good, genome, genome + "["));
 
         byte[] child = Fixtures.fhgff3LinkedTo(stated);

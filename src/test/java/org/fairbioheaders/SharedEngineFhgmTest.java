@@ -92,6 +92,44 @@ class SharedEngineFhgmTest {
     @Test
     void gzipBytesAreNoCarrier() throws IOException {
         assertTrue(same("gzip bytes", gzip(PRIOR), List.of()).startsWith("REJECT -"));
+        for (FhgmModels models : List.of(HISTORICAL, ENGINE)) {
+            assertTrue(models.check(gzip(PRIOR), List.of()).carrier().hasRule("G1"));
+        }
+    }
+
+    @Test
+    void aLongIntegerInAPredecessorIsNoReasonToRefuseIt() {
+        byte[] prior = Fixtures.fhgm(Fixtures.record("model-a", "1", "toy-a")
+            + "x-long: " + "1".repeat(6000) + "\n", Fixtures.TOY_FEATURES);
+        assertTrue(same("a long integer", PRIOR, List.of(prior)).startsWith("PASS"));
+        assertTrue(same("in the file itself", prior, List.of()).startsWith("PASS"));
+    }
+
+    @Test
+    void aBadPredecessorComesBeforeAnUnresolvedPointer() {
+        byte[] data = Fixtures.fhgm(Fixtures.withPointer(Fixtures.record("model-a", "2", "toy-a"),
+            Fixtures.ABSENT, "model-a", "1"), Fixtures.TOY_FEATURES);
+        byte[] junk = "junk".getBytes(StandardCharsets.UTF_8);
+        assertTrue(same("no history", data, List.of()).startsWith("REJECT K6"));
+        // Wording only the engine has: every other line here passes if the engine is bypassed.
+        String reason = ENGINE.check(data, List.of()).issues().get(0).message();
+        assertTrue(reason.startsWith("Model '"), reason);
+        assertTrue(same("bad history", data, List.of(junk)).startsWith("REJECT B1"));
+        assertTrue(same("good then bad", data, List.of(PRIOR, junk)).startsWith("REJECT B1"));
+    }
+
+    @Test
+    void theFhgmOptionChangesNoPlainVerdict() {
+        for (byte[] file : List.of(PRIOR, "junk".getBytes(StandardCharsets.UTF_8))) {
+            for (boolean engine : new boolean[] {false, true}) {
+                VerifyResult off = new BioHeaders(Options.builder().enableSharedEngine(engine).build())
+                    .verify(file, Kind.GFF3);
+                VerifyResult on = new BioHeaders(Options.builder().enableDraft("FHGM")
+                    .enableSharedEngine(engine).build()).verify(file, Kind.GFF3);
+                assertEquals(off.status(), on.status());
+                assertEquals(off.issues().toString(), on.issues().toString());
+            }
+        }
     }
 
     @Test
@@ -100,6 +138,10 @@ class SharedEngineFhgmTest {
             assertThrows(NullPointerException.class, () -> models.check(PRIOR, null));
             assertThrows(NullPointerException.class,
                 () -> models.check(PRIOR, Arrays.asList((byte[]) null)));
+            byte[] duplicate = Fixtures.fhgm(Fixtures.record("model-a", "1", "toy-a")
+                + Fixtures.record("model-a", "2", "toy-a"), Fixtures.TOY_FEATURES);
+            assertEquals("K3", models.check(duplicate, Arrays.asList((byte[]) null))
+                .issues().get(0).rule(), "the file's own rejection comes first");
         }
     }
 }
