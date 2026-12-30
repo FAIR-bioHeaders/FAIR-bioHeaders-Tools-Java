@@ -14,8 +14,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * The canonical JSON writer for test artifacts: LF line endings, two-space indent, insertion key
  * order, no platform-dependent separators and no dependency on a Jackson version's pretty-printer
- * defaults. Both the default-behavior golden and the acceptance ledger are rendered with it, so a
- * byte comparison between two runs means "the same behavior" and nothing else.
+ * defaults. The acceptance ledger is rendered with it, so two runs with the same
+ * results write the same bytes.
  */
 public final class JsonBytes {
 

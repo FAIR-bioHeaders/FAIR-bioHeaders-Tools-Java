@@ -6,7 +6,6 @@
 package org.fairbioheaders;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -20,17 +19,11 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The tests of {@link ParentLinksTest} on the shared engine, and what only its path can get wrong. */
-class SharedEngineParentLinksTest extends ParentLinksTest {
+/** The parent files behind {@link ParentLinksTest}: which are read, hashed, refused or never asked for. */
+class ParentFilesTest {
 
-    @Override
-    BioHeaders reader() {
-        return new BioHeaders(Options.builder().enableSharedEngine(true).build());
-    }
-
-    @Override
-    String contractRule() {
-        return "G2";
+    private static BioHeaders reader() {
+        return new BioHeaders(Options.defaults());
     }
 
     @Test
@@ -56,13 +49,11 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
         String truth = Fixtures.statedChecksum(file);
         byte[] child = new String(Fixtures.fhgff3LinkedTo(truth), StandardCharsets.UTF_8)
             .replaceFirst("fhgff3/v[0-9.]+", "fhgff3/v9.9.9").getBytes(StandardCharsets.UTF_8);
-        for (BioHeaders each : new BioHeaders[] {new BioHeaders(Options.builder().enableSharedEngine(false).build()), reader()}) {
-            VerifyResult result = each.verify(child, Kind.GFF3, ParentLinks.inMemory(
-                Map.of(truth, new ParentLinks.Parent(Kind.FASTA, file))));
-            assertEquals(VerifyResult.Status.UNSUPPORTED_VERSION, result.status(),
-                result.issues().toString());
-            assertTrue(result.parentLinkVerdicts().isEmpty(), result.parentLinkVerdicts().toString());
-        }
+        VerifyResult result = reader().verify(child, Kind.GFF3, ParentLinks.inMemory(
+            Map.of(truth, new ParentLinks.Parent(Kind.FASTA, file))));
+        assertEquals(VerifyResult.Status.UNSUPPORTED_VERSION, result.status(),
+            result.issues().toString());
+        assertTrue(result.parentLinkVerdicts().isEmpty(), result.parentLinkVerdicts().toString());
     }
 
     /** {@code file} with its first {@code from} replaced, one byte a character. */
@@ -96,7 +87,7 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
     }
 
     @Test
-    void theSameParentsAreHashedAndRefusedAsByTheDefaultReader() throws IOException {
+    void aParentIsRefusedOnlyWhenItsHeaderBlockCannotBeRead() throws IOException {
         byte[] good = Fixtures.fhrFasta(">seq1\nACGT\n");
         String stated = Fixtures.statedChecksum(good);
         String line = ";~checksum: " + stated;
@@ -126,43 +117,25 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
         hashed.put("YAML that does not parse", with(good, genome, genome + "["));
 
         byte[] child = Fixtures.fhgff3LinkedTo(stated);
-        BioHeaders historical = new BioHeaders(Options.builder().enableSharedEngine(false).build());
         for (Map.Entry<String, byte[]> each : refused.entrySet()) {
-            assertEquals("refused", outcome(historical, child, each.getValue()), each.getKey());
             assertEquals("refused", outcome(reader(), child, each.getValue()), each.getKey());
         }
         for (Map.Entry<String, byte[]> each : hashed.entrySet()) {
-            String want = outcome(historical, child, each.getValue());
-            assertFalse(want.equals("refused"), each.getKey());
-            assertEquals(want, outcome(reader(), child, each.getValue()), each.getKey());
+            String sum = Fixtures.referenceChecksum(each.getValue(), line.substring(0, line.indexOf(':') + 1));
+            boolean same = sum.equals(stated);
+            assertEquals(each.getKey().equals("unchanged"), same, each.getKey());
+            assertEquals(same + " [" + (same ? "CHECKED_PASS=" : "CHECKED_FAIL=") + sum + ", UNCHECKED=null]",
+                outcome(reader(), child, each.getValue()), each.getKey());
         }
     }
 
     @Test
-    void parentsAreHashedByTheEngine() {
-        // The engine's own label in the refusal: the default reader's would be R2.
+    void aRefusedParentNamesTheEnginesReason() {
         IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(
             IllegalArgumentException.class, () -> reader().verify(
                 Fixtures.fhgff3LinkedTo(Fixtures.ABSENT), Kind.GFF3, (stated, type, index) ->
                     Optional.of(new ParentLinks.Parent(Kind.FASTA, new byte[] {'>', 'a', '\n'}))));
         assertTrue(e.getMessage().contains("INPUT.no-header"), e.getMessage());
-    }
-
-    @Test
-    void checksumOfFollowsTheOptOut() {
-        ParentLinks.Parent parent = new ParentLinks.Parent(Kind.FASTA, new byte[] {'>', 'a', '\n'});
-        assertTrue(refusal(parent).contains("INPUT.no-header"), refusal(parent));
-        System.setProperty("org.fairbioheaders.sharedEngine", "0");
-        try {
-            assertFalse(refusal(parent).contains("INPUT.no-header"), refusal(parent));
-        } finally {
-            System.clearProperty("org.fairbioheaders.sharedEngine");
-        }
-    }
-
-    private static String refusal(ParentLinks.Parent parent) {
-        return org.junit.jupiter.api.Assertions.assertThrows(
-            IllegalArgumentException.class, () -> ParentLinks.checksumOf(parent)).getMessage();
     }
 
     @Test
@@ -174,13 +147,11 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
             "a checksum that is not canonical", with(child, stated, "!!!"),
             "no checksum line", with(child, "checksum: " + stated, "x-note: a"));
         for (Map.Entry<String, byte[]> each : children.entrySet()) {
-            for (BioHeaders reader : new BioHeaders[] {new BioHeaders(Options.builder().enableSharedEngine(false).build()), reader()}) {
-                VerifyResult result = reader.verify(each.getValue(), Kind.GFF3, (sum, type, index) -> {
-                    throw new AssertionError("consulted for " + each.getKey());
-                });
-                assertEquals(VerifyResult.Status.INVALID, result.status(), each.getKey());
-                assertTrue(result.parentLinkVerdicts().isEmpty(), each.getKey());
-            }
+            VerifyResult result = reader().verify(each.getValue(), Kind.GFF3, (sum, type, index) -> {
+                throw new AssertionError("consulted for " + each.getKey());
+            });
+            assertEquals(VerifyResult.Status.INVALID, result.status(), each.getKey());
+            assertTrue(result.parentLinkVerdicts().isEmpty(), each.getKey());
         }
     }
 }

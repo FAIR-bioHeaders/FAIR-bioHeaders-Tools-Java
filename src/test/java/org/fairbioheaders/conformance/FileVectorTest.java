@@ -5,12 +5,16 @@
  */
 package org.fairbioheaders.conformance;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.fairbioheaders.BioHeaders;
+import org.fairbioheaders.VerifyResult;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -18,6 +22,8 @@ import org.junit.jupiter.api.TestFactory;
  * One dynamic test per shared conformance vector of the embedded-header file formats
  * ({@code fasta}, {@code gfa}, {@code fhp-fasta}, {@code fhgff3}) from
  * FAIR-bioHeaders-Specification {@code conformance/manifest.json}.
+ *
+ * <p>Each vector must also read the same from its file, as a stream, as it does from memory.
  *
  * <p>The vectors are the family's language-neutral acceptance suite; this library
  * claims nothing beyond what runs here. The {@code microdata} and {@code jsonld}
@@ -29,7 +35,8 @@ class FileVectorTest {
 
     @TestFactory
     List<DynamicTest> fileVectors() throws Exception {
-        ConformanceHarness harness = new ConformanceHarness();
+        BioHeaders reader = new BioHeaders();
+        ConformanceHarness harness = new ConformanceHarness(reader);
         List<DynamicTest> tests = new ArrayList<>();
         if (!harness.vectorsAvailable()) {
             tests.add(DynamicTest.dynamicTest("conformance-vectors-unavailable", () ->
@@ -43,6 +50,16 @@ class FileVectorTest {
                 ConformanceHarness.Outcome outcome = harness.run(vector);
                 assertTrue(outcome.ran(), "vector " + outcome.id() + " should be in scope");
                 assertTrue(outcome.passed(), "vector " + outcome.id() + " failed: " + outcome.detail());
+
+                Path file = harness.specDir().resolve("conformance").resolve(vector.get("file").asString());
+                VerifyResult streamed = reader.verifyFile(file);
+                VerifyResult whole = reader.verify(BioHeaders.readAll(file),
+                    ConformanceHarness.kindForFormat(vector.get("format").asString()));
+                assertEquals(whole.status(), streamed.status());
+                assertEquals(whole.statedChecksum(), streamed.statedChecksum());
+                assertEquals(whole.computedChecksum(), streamed.computedChecksum());
+                assertEquals(whole.metadata(), streamed.metadata());
+                assertEquals(whole.issues().toString(), streamed.issues().toString());
             }));
         }
         return tests;

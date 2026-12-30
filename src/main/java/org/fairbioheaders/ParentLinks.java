@@ -108,7 +108,6 @@ public final class ParentLinks {
         return check(metadata, source, ParentLinks::checksumOf);
     }
 
-    /** {@link #check(JsonNode, ParentSource)} with the reader that hashes a parent file. */
     static List<Verdict> check(JsonNode metadata, ParentSource source,
                                Function<Parent, String> checksum) {
         List<Verdict> out = new ArrayList<>();
@@ -198,32 +197,13 @@ public final class ParentLinks {
     }
 
     /**
-     * The SHA-512/256 checksum a parent file's own header covers, recomputed (R1-R5), by the
-     * reader the environment selects ({@link Options#fromEnvironment()}).
+     * The SHA-512/256 checksum a parent file's own header covers, recomputed (R1-R5).
      *
      * @throws IllegalArgumentException when the parent is not a readable headed file
      * @throws UncheckedIOException when a path-backed parent cannot be read
      * @throws IllegalStateException when the engine itself failed, which says nothing of the file
      */
     public static String checksumOf(Parent parent) {
-        return Options.fromEnvironment().sharedEngineEnabled()
-            ? SharedEngine.parentChecksum(parent) : historicalChecksum(parent);
-    }
-
-    /** {@link #checksumOf} by the historical Java reader. */
-    static String historicalChecksum(Parent parent) {
-        try {
-            if (parent.file() == null) {
-                return HeaderScan.of(parent.kind(), parent.data()).computedChecksum();
-            }
-            try (java.io.InputStream in = BioHeaders.open(parent.file())) {
-                return HeaderScan.of(parent.kind(), in).computedChecksum();
-            } catch (IOException e) {
-                throw new UncheckedIOException("cannot read parent file " + parent.file(), e);
-            }
-        } catch (ScanException e) {
-            throw new IllegalArgumentException("the supplied parent file is not a readable headed "
-                + parent.kind() + " file: " + e.getMessage(), e);
-        }
+        return SharedEngine.parentChecksum(parent);
     }
 }

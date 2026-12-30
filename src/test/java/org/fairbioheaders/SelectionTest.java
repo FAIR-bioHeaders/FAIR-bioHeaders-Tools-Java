@@ -6,98 +6,131 @@
 package org.fairbioheaders;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-
-/** SCHEMA-VERSIONS.md rules V1-V6 ported from the toolkit's selection.py. */
+/**
+ * SCHEMA-VERSIONS.md rules V1 to V8 through the reader: which release's schema a record is read
+ * against, seen from the verdict and from the warnings that name it.
+ */
 class SelectionTest {
 
-    private final SchemaSelection selection = new SchemaSelection(SchemaBundle.getDefault());
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String RAW = "https://raw.githubusercontent.com/FAIR-bioHeaders/";
+    private static final String MAIN_FHR = RAW + "FAIR-bioHeaders-Specification/main/fhr.json";
+    private static final String MAIN_FHR_OLD = RAW + "FHR-Specification/main/fhr.json";
+    private static final String W3ID = "https://w3id.org/fair-bioheaders/";
+    private static final BioHeaders READER = new BioHeaders(Options.defaults());
 
-    private static final String MAIN_FHR =
-        "https://raw.githubusercontent.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification/main/fhr.json";
-    private static final String MAIN_FHR_OLD =
-        "https://raw.githubusercontent.com/FAIR-bioHeaders/FHR-Specification/main/fhr.json";
-    private static final String MAIN_FHP =
-        "https://raw.githubusercontent.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification/main/fhp.json";
+    /** An otherwise valid FHR record that cites {@code schema} and states {@code version} (YAML). */
+    private static VerifyResult fhr(String schema, String version) {
+        String[] lines = Fixtures.utf8(Fixtures.fhrFasta("")).split("\n");
+        StringBuilder yaml = new StringBuilder();
+        for (String line : lines) {
+            String text = line.substring(3);
+            if (text.startsWith("schema: ")) {
+                text = "schema: " + schema;
+            } else if (text.startsWith("schemaVersion: ")) {
+                text = "schemaVersion: " + version;
+            }
+            if (!text.startsWith("checksum: ")) {
+                yaml.append(text).append('\n');
+            }
+        }
+        return READER.verify(Fixtures.sealedFasta(yaml.toString(), ">c\nA\n"), Kind.FASTA);
+    }
 
-    @Test
-    void v1RawMain() throws Exception {
-        assertEquals(FhType.FHR, selection.select(MAIN_FHR).type());
-        assertEquals("main", selection.select(MAIN_FHR).release());
-        assertEquals(FhType.FHR, selection.select(MAIN_FHR_OLD).type()); // old name alias
-        assertEquals(FhType.FHP, selection.select(MAIN_FHP).type());
+    private static String warning(VerifyResult result, String rule) {
+        return result.warnings().stream().filter(i -> i.rule().equals(rule)).findFirst()
+            .orElseThrow(() -> new AssertionError("no " + rule + ": " + result.issues())).message();
     }
 
     @Test
-    void v2AndV3Releases() throws Exception {
-        assertEquals("v0.4.0", selection.select(
-            "https://raw.githubusercontent.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification/v0.4.0/fhr.json").release());
-        assertEquals(FhType.FHGFF3, selection.select(
-            "https://w3id.org/fair-bioheaders/fhgff3/v0.5.0").type());
-        assertEquals("v0.5.0", selection.select("https://w3id.org/fair-bioheaders/fhp/v0.5.0/").release());
+    void v1RawMainIsTheCurrentReleaseUnderBothRepositoryNames() {
+        for (String main : new String[] {MAIN_FHR, MAIN_FHR_OLD}) {
+            VerifyResult result = fhr(main, "'2.1'");
+            assertTrue(result.isValid(), result.issues().toString());
+            // V8: main is a later major version, so the record is read as the last FHR 2.1 release.
+            assertTrue(warning(result, "V8").contains("read as FHR 2.1 (v0.8.0)"),
+                result.issues().toString());
+        }
+        assertTrue(fhr(RAW + "FAIR-bioHeaders-Specification/main/fhp.json", "'2.1'").hasRule("P1"));
     }
 
     @Test
-    void v4UnknownReleaseBranchRefAndMissingType() {
-        SchemaSelection.Unsupported e = assertThrows(SchemaSelection.Unsupported.class,
-            () -> selection.select("https://w3id.org/fair-bioheaders/fhr/v0.0.0"));
-        assertTrue(e.getMessage().startsWith("FHR: unsupported schema version"));
-        assertTrue(e.getMessage().contains("main (v0.6.0)"));
-        assertThrows(SchemaSelection.Unsupported.class, () -> selection.select(
-            "https://raw.githubusercontent.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification/my-branch/fhr.json"));
-        // v0.3.1 published no FHP schema
-        assertThrows(SchemaSelection.Unsupported.class, () -> selection.select(
-            "https://raw.githubusercontent.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification/v0.3.1/fhp.json"));
+    void v2AndV3SelectTheReleaseTheUrlNames() {
+        for (String form : new String[] {RAW + "FAIR-bioHeaders-Specification/%s/fhr.json",
+                RAW + "FHR-Specification/%s/fhr.json", W3ID + "fhr/%s", W3ID + "fhr/%s/"}) {
+            // v0.4.0 is FHR 2.0 and does not know 2.1; v0.6.0 is FHR 2.1.
+            assertTrue(fhr(form.formatted("v0.4.0"), "'2.0'").isValid(), form);
+            assertTrue(fhr(form.formatted("v0.4.0"), "'2.1'").hasRule("SCHEMA.fhr"), form);
+            assertTrue(fhr(form.formatted("v0.6.0"), "'2.1'").isValid(), form);
+        }
+        assertTrue(fhr(W3ID + "fhp/v0.5.0/", "'2.1'").hasRule("P1"), "read as FHP");
     }
 
     @Test
-    void v5OtherValuesReadAsFhrCurrentWithNearMissOnlyForFairBioHeadersUrls() throws Exception {
-        SchemaSelection.Selection s = selection.select("https://example.org/profile.json");
-        assertEquals(FhType.FHR, s.type());
-        assertEquals("main", s.release());
-        assertNull(s.warning()); // third-party URL: silent, like the toolkit
-
-        SchemaSelection.Selection path = selection.select("https://w3id.org/fair-bioheaders/fhr/v0.4.0/fhr.json");
-        assertEquals(FhType.FHR, path.type());
-        assertNotNull(path.warning()); // w3id path form is a near-miss, still V5
-        assertEquals("V5", path.warning().rule());
+    void theReleasedFhtContractNeedsNoDraftLane() {
+        // The shared suite has no FHT vectors, so this is the evidence for FHT 1.0.
+        for (String schema : new String[] {W3ID + "fht/v0.7.0", W3ID + "fht/v1.0.0",
+                RAW + "FAIR-bioHeaders-Specification/v0.8.0/fht.json"}) {
+            byte[] file = Fixtures.releasedFht(schema, ">t\nAUGG\n");
+            VerifyResult result = READER.verify(file, Kind.FASTA);
+            assertTrue(result.isValid(), schema + ": " + result.issues());
+            assertFalse(result.hasRule("V7"), "a release is no draft");
+            assertTrue(READER.verify(Fixtures.releasedFht(schema, ">t\nAUGG\n", "relatedLink: 7"),
+                Kind.FASTA).hasRule("SCHEMA.fht"), schema);
+        }
+        assertEquals(VerifyResult.Status.UNSUPPORTED_VERSION, READER.verify(
+            Fixtures.releasedFht(W3ID + "fht/v0.6.0", ">t\nA\n"), Kind.FASTA).status());
     }
 
     @Test
-    void v6NumericOneOnRawMainIsFhr1() throws Exception {
-        JsonNode num = JSON.readTree("{\"schema\":\"" + MAIN_FHR + "\",\"schemaVersion\":1}");
-        SchemaSelection.Selection s = selection.selectRecord(num);
-        assertEquals("v0.3.1", s.release());
-        assertEquals("V6", s.warning().rule());
-
-        JsonNode numFloat = JSON.readTree("{\"schema\":\"" + MAIN_FHR_OLD + "\",\"schemaVersion\":1.0}");
-        assertEquals("v0.3.1", selection.selectRecord(numFloat).release());
-
-        JsonNode str = JSON.readTree("{\"schema\":\"" + MAIN_FHR + "\",\"schemaVersion\":\"1\"}");
-        assertEquals("main", selection.selectRecord(str).release()); // string "1" is not V6
-
-        JsonNode bool = JSON.readTree("{\"schema\":\"" + MAIN_FHR + "\",\"schemaVersion\":true}");
-        assertEquals("main", selection.selectRecord(bool).release());
+    void oneReaderKeepsReleasesApartInEitherOrder() {
+        for (boolean oldFirst : new boolean[] {true, false}) {
+            for (int i = 0; i < 4; i++) {
+                boolean old = i % 2 == 0 == oldFirst;
+                assertEquals(!old, fhr(W3ID + "fhr/" + (old ? "v0.4.0" : "v0.6.0"), "'2.1'").isValid());
+            }
+        }
     }
 
     @Test
-    void bundleAnswersMatchRegistry() {
-        SchemaBundle b = SchemaBundle.getDefault();
-        assertEquals("v0.6.0", b.currentRelease());
-        assertTrue(b.has(FhType.FHR, "v0.3.0"));
-        assertTrue(b.has(FhType.FHR, "v0.3.1"));
-        assertTrue(b.has(FhType.FHGFF3, "v0.4.0"));
-        assertTrue(!b.has(FhType.FHP, "v0.3.1"));
-        assertEquals(java.util.List.of("v0.3.0", "v0.3.1", "v0.4.0", "v0.4.1", "v0.4.2", "v0.5.0", "v0.6.0"),
-            b.releasesWith(FhType.FHR));
+    void v4AnUnknownReleaseBranchOrMissingTypeIsUnsupported() {
+        for (String schema : new String[] {W3ID + "fhr/v0.0.0",
+                RAW + "FAIR-bioHeaders-Specification/my-branch/fhr.json",
+                RAW + "FAIR-bioHeaders-Specification/v0.3.1/fhp.json"}) { // v0.3.1 had no FHP
+            VerifyResult result = fhr(schema, "'2.1'");
+            assertEquals(VerifyResult.Status.UNSUPPORTED_VERSION, result.status(), schema);
+            String message = result.errors().stream().filter(i -> i.rule().equals("V4")).findFirst()
+                .orElseThrow().message();
+            assertTrue(message.contains("unsupported schema version") && message.contains("main (v"),
+                message);
+        }
+    }
+
+    @Test
+    void v5AnyOtherValueIsReadAsFhrAndOnlyANearMissIsNamed() {
+        VerifyResult other = fhr("https://example.org/profile.json", "'2.1'");
+        assertTrue(other.isValid(), other.issues().toString());
+        assertFalse(other.hasRule("V5"), "a third party's URL is no near miss");
+        assertTrue(fhr("https://example.org/profile.json", "'2.0'").warnings().stream()
+            .anyMatch(i -> i.message().contains("read as FHR 2.0")));
+
+        VerifyResult near = fhr(W3ID + "fht/v9.9", "'2.1'");
+        assertTrue(warning(near, "V5").contains("read as FHR, not FHT"), near.issues().toString());
+    }
+
+    @Test
+    void v6TheNumberOneOnRawMainIsFhr1() {
+        for (String main : new String[] {MAIN_FHR, MAIN_FHR_OLD}) {
+            for (String one : new String[] {"1", "1.0"}) {
+                assertTrue(warning(fhr(main, one), "V6").contains("read as FHR 1 (v0.3.1)"), one);
+            }
+            for (String notOne : new String[] {"'1'", "true"}) {
+                assertFalse(fhr(main, notOne).hasRule("V6"), notOne);
+            }
+        }
     }
 }

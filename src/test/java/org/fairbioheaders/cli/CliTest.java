@@ -18,7 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.fairbioheaders.Fixtures;
-import org.fairbioheaders.Options;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -63,47 +62,34 @@ class CliTest {
     }
 
     @Test
-    void theSharedEngineFlagIsKeptAndTheEngineIsTheDefault(@TempDir Path dir) {
+    void verifyPrintsTheEnginesVerdict(@TempDir Path dir) {
         byte[] valid = sharedFixture("fasta-lf.fhr.fasta");
         Path good = write(dir, "good.fhr.fasta", valid);
-        Result opted = run("verify", "--shared-engine", good.toString());
-        assertEquals(0, opted.code(), opted.out());
-        assertTrue(opted.out().contains("checksum verified; metadata valid"), opted.out());
-        assertTrue(opted.out().contains("Z1p/siczUlN/N+lDB5Kg6vFRrztGErgLw9H4MfVfZeU="), opted.out());
-        assertFalse(opted.out().contains("[engine]"), opted.out());
-
-        Result plain = run("verify", good.toString());
-        assertEquals(0, plain.code(), plain.out());
-        assertEquals(opted.out(), plain.out(), "the flag changes nothing");
+        Result checked = run("verify", good.toString());
+        assertEquals(0, checked.code(), checked.out());
+        assertTrue(checked.out().contains("checksum verified; metadata valid"), checked.out());
+        assertTrue(checked.out().contains("Z1p/siczUlN/N+lDB5Kg6vFRrztGErgLw9H4MfVfZeU="), checked.out());
+        assertFalse(checked.out().contains("[engine]"), checked.out());
 
         Path bad = write(dir, "bad.fhr.fasta", sharedFixture("mismatch.fhr.fasta"));
-        Result mismatch = run("verify", "--shared-engine", bad.toString());
+        Result mismatch = run("verify", bad.toString());
         assertEquals(1, mismatch.code(), mismatch.out());
         assertTrue(mismatch.out().contains("[R3] Checksum verification failed"), mismatch.out());
 
         // FASTA bytes in a file named .gfa: the engine reads the file as GFA and finds no header.
         Path gfa = write(dir, "genome.gfa", valid);
-        Result notGfa = run("verify", "--shared-engine", gfa.toString());
+        Result notGfa = run("verify", gfa.toString());
         assertEquals(1, notGfa.code(), notGfa.out());
         assertTrue(notGfa.out().contains("[INPUT.no-header]"), notGfa.out());
         assertFalse(notGfa.out().contains("checksum verified"), notGfa.out());
 
-        Result drafts = run("verify", "--shared-engine", "--experimental-drafts", good.toString());
+        Result drafts = run("verify", "--experimental-drafts", good.toString());
         assertEquals(0, drafts.code(), drafts.out());
-
-        System.setProperty(Options.SHARED_ENGINE_PROPERTY, "0");
-        try {
-            Result old = run("verify", good.toString());
-            assertEquals(0, old.code(), old.out());
-            assertTrue(old.out().contains("the historical Java reader is selected"), old.out());
-            assertEquals(opted.out(), run("verify", "--shared-engine", good.toString()).out(), "the flag wins");
-        } finally {
-            System.clearProperty(Options.SHARED_ENGINE_PROPERTY);
-        }
 
         Result help = run("--help");
         assertEquals(0, help.code(), help.out());
-        assertTrue(help.out().contains("--shared-engine"), help.out());
+        assertTrue(help.out().contains("verify"), help.out());
+        assertEquals(2, run("verify", "--shared-engine", good.toString()).code(), "the switch is gone");
     }
 
     @Test
@@ -131,20 +117,12 @@ class CliTest {
     }
 
     @Test
-    void versionNamesTheReaderAndTheDrafts() {
+    void versionNamesTheEngineAndTheDrafts() {
         Result r = run("version");
         assertEquals(0, r.code());
         assertTrue(r.out().contains("fair-bioheaders-java 0.1.0-SNAPSHOT"), r.out());
-        assertTrue(r.out().contains("(engine 0.11.0; drafts, opt-in and not released: "), r.out());
-        assertTrue(r.out().contains("FHT"), r.out());
-        assertTrue(r.out().contains("FHGM"), r.out());
-        System.setProperty("org.fairbioheaders.sharedEngine", "0");
-        try {
-            r = run("version");
-            assertTrue(r.out().contains("historical Java reader, contracts up to v0.6.0"), r.out());
-        } finally {
-            System.clearProperty("org.fairbioheaders.sharedEngine");
-        }
+        assertTrue(r.out().contains(org.fairbioheaders.BioHeaders.engineVersion()), r.out());
+        assertTrue(r.out().contains("FHT") && r.out().contains("FHGM"), r.out());
     }
 
     @Test

@@ -1,7 +1,7 @@
 # Contributing
 
-Issues about **this Java implementation** belong here: parser bugs, missing
-rule coverage, dependency and build problems, API ergonomics and conformance
+Issues about **this Java implementation** belong here: file
+reading, dependency and build problems, API ergonomics and conformance
 failures against the shared vectors. Format rules, schema fields and version
 decisions belong to
 [FAIR-bioHeaders-Specification](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification);
@@ -33,14 +33,12 @@ specification tag and runs them, so a PR is judged against the shared suite.
 Acceptance is that suite — do not add a parallel per-language vector format;
 if you find a gap, the vector belongs upstream.
 
-## Contracts and bundled schemas
+## Rules and schemas
 
-The copies under `src/main/resources/org/fairbioheaders/schemas/` are frozen
-bytes of specification releases with provenance in `provenance.json`. Adopting
-a new schema release means *adding* files and registry entries with tags,
-commits and SHA-256 digests taken from the actual tags, plus selection and
-version-bump coordination; never edit a frozen copy in place and never refresh
-a drift check just to make it green.
+The shared engine applies every rule and carries the schemas. A change to either
+belongs in the specification or in
+[FAIR-bioHeaders-Tools](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools);
+this library takes it up with a new engine version.
 
 ## Release policy
 

@@ -35,29 +35,22 @@ language libraries use. It ships as a WebAssembly module inside
 JVM through Chicory: no native library, no JNI, no subprocess.
 
 - **Contracts.** The engine carries specification v1.0.0 (FHR 3.0, FHP 2.0,
-  FHGFF3 2.0, FHT 1.0) and every earlier release. The historical reader refused
-  FHT 1.0. Some valid files now also carry a `V8` warning. The engine's version,
+  FHGFF3 2.0, FHT 1.0) and every earlier release. Its version,
   digests and bundle are pinned in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 - **Maven Central.** Maven resolves it during the build.
   `sh scripts/verify-core-wasm.sh` checks the JAR and POM against the release
   digests, as CI does.
 - **Memory and speed.** `verifyFile` streams the file, so memory use does not
   grow with it. The first call in a JVM takes about a second; later ones take a
-  few milliseconds plus about 80 MB/s of file, several times slower than the
-  historical reader on large files. Each call in progress holds an engine of 6 MiB
+  few milliseconds plus about 80 MB/s of file. Each call in progress holds an engine of 6 MiB
   or more. At most one runs per processor (at least 4) and per 16 MiB of heap;
   other calls wait.
 - **Failures.** If the engine itself fails, the result is `INVALID` with an
   `engine` issue. It never falls back to another reader. If it fails on a parent
   file, the call throws `IllegalStateException`. If its jar is missing, the call
   throws `NoClassDefFoundError`, as for any other dependency.
-- **Labels.** A schema violation is `SCHEMA.fhr`, `P1` or `G2`, where the
-  historical reader said `schema`; a header in the wrong container is `R17`,
-  where it said `container`.
-- **The historical Java reader** is still here and will be removed. Select it
-  with `Options.builder().enableSharedEngine(false)`,
-  `-Dorg.fairbioheaders.sharedEngine=0` or `FAIR_BIOHEADERS_SHARED_ENGINE=0`. It
-  knows no contract after specification v0.6.0.
+- **Labels.** A schema violation is `SCHEMA.fhr`, `SCHEMA.fht`, `P1` or `G2`; a
+  header in the wrong container is `R17`.
 
 A FAIR-bioHeaders header is a block of YAML lines at the top of the file
 (`;~` lines in FASTA, `#~` in GFA and GFF3), validated against a JSON Schema
@@ -97,17 +90,15 @@ covered, here and for the released types.
 ## Requirements
 
 Java 17 or later. The engine is `fair-bioheaders-core-wasm` 0.11.0, with Chicory
-1.7.5 and ASM 9.9.1; Jackson reads its reports. The historical reader also needs
-networknt json-schema-validator and SnakeYAML (parser only) (exact versions, licenses and provenance:
-[docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)).
+1.7.5 and ASM 9.9.1; Jackson reads its reports. Versions, licences and digests:
+[docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ## Build and test
 
 Requirements: **Java 17 or later** (the toolchain is the Maven Wrapper —
 `./mvnw` downloads its pinned Maven; no system Maven needed). CI tests Temurin
-17 and 21; the first shared-engine path was verified locally on 2026-12-18 with
-Homebrew OpenJDK 17.0.21.1. `maven.compiler.release` is 17, so language
-features stay at the Java 17 level.
+17 and 21. `maven.compiler.release` is 17, so language features stay at the
+Java 17 level.
 
 ```bash
 sh scripts/verify-core-wasm.sh  # verify the Central JAR and POM against the release
@@ -115,11 +106,6 @@ sh scripts/verify-core-wasm.sh  # verify the Central JAR and POM against the rel
                      # FAIR-bioHeaders-Specification checkout (next command)
 ./mvnw test -Dfh.spec.dir=/path/to/FAIR-bioHeaders-Specification
 ```
-
-The shared-engine tests exercise the pinned installed artifact, valid and
-invalid FASTA fixtures, gzip transport, files longer than one chunk, structured rejections,
-byte preservation and engine-handle cleanup. The golden of the historical
-reader is unchanged.
 
 The shared-vector tests locate the specification checkout via `-Dfh.spec.dir`,
 the `FH_SPEC_DIR` environment variable, or a sibling directory; with none of
@@ -175,12 +161,11 @@ in [AGENTS.md](AGENTS.md) names the internals.
 
 | Surface | Signature | Result |
 | --- | --- | --- |
-| `BioHeaders()` / `BioHeaders(Options)` / `BioHeaders(SchemaBundle)` | constructors | default = released contracts on the shared engine; `Options` carries the draft opt-in |
+| `BioHeaders()` / `BioHeaders(Options)` | constructors | default = released contracts; `Options` carries the draft opt-in |
 | `verifyFile(Path)` | reads, checksums, selects and validates | `VerifyResult`; throws `IOException` when the file cannot be read |
-| `verifyFile(Path, ParentLinks.ParentSource)` | as above, with parent bytes for FHT draft rule C3 | `VerifyResult` with `parentLinkVerdicts()` |
+| `verifyFile(Path, ParentLinks.ParentSource)` | as above, with parent files whose checksums are compared (rule C3) | `VerifyResult` with `parentLinkVerdicts()` |
 | `verify(byte[], Kind)` / `verify(byte[], Kind, ParentSource)` | in-memory bytes; `Kind` is `FASTA`, `GFA` or `GFF3` (or use `kindFor(String)` from a file name) | `VerifyResult` |
-| `Options.builder().enableSharedEngine(false)` | the historical Java reader (`-Dorg.fairbioheaders.sharedEngine=0`, `FAIR_BIOHEADERS_SHARED_ENGINE=0`) | no contract after v0.6.0; will be removed |
-| `readableTypes()` / `declaredDraftTypes()` / `options()` | registry views | which header types this build can select, and which drafts are declared (declared ≠ supported) |
+| `readableTypes()` / `declaredDraftTypes()` / `options()` | what this build reads | the released header types, and the drafts that can be asked for |
 | `VerifyResult.isValid()` / `.status()` | quick verdict | `true` only for checksum match plus contract validity; `status()` is `VALID`, `INVALID` or `UNSUPPORTED_VERSION` |
 | `statedChecksum()` / `computedChecksum()` | base64 SHA-512/256 strings, exact comparison | null `stated` when the file carries no checksum line |
 | `metadata()` | parsed header as a Jackson `JsonNode` | null when no header block was found |
@@ -231,16 +216,15 @@ The CLI workflow (`package`, `install`, exit codes, draft flags) is above in
   `\x40` (FORMAT.md R11); a file with the raw characters stays valid and this
   reader warns about it.
 - A file's `schema` URL selects the contract it is validated against
-  (rules V1–V6); unknown versions are reported **unsupported**, never silently
+  (rules V1–V8); unknown versions are reported **unsupported**, never silently
   re-validated against another schema.
 
 ## Layout
 
 ```
-src/main/java/org/fairbioheaders/   reader, checksum, YAML R12 resolver, selection, CLI
-src/main/resources/.../schemas/     frozen contract copies + bundled.json + provenance.json
+src/main/java/org/fairbioheaders/   file reading, the engine call, parent links, CLI
 src/test/java/.../conformance/      runner for the shared spec conformance vectors
-docs/STATUS.md                      implemented slice, vector results, not-verified list
+docs/STATUS.md                      test results and what is not verified
 docs/DEPENDENCIES.md                every dependency's version and license
 llms.txt                            key facts for assistants and tools
 skills/                             agent skill file for this library
@@ -250,9 +234,7 @@ AGENTS.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md
 ## License
 
 [MPL-2.0](LICENSE) — see the scope note in that file and the dependency record
-in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md). Bundled schema copies retain
-the FAIR-bioHeaders-Specification license terms recorded in
-`schemas/provenance.json`.
+in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
 ## Related
 
@@ -261,5 +243,3 @@ the FAIR-bioHeaders-Specification license terms recorded in
 - [gff3-validator](https://github.com/FAIR-bioHeaders/gff3-validator) — GFF3 feature/SO validation
 - [fhref.org](https://fhref.org/) — project site
 - Paper: Wright et al. 2024, Briefings in Bioinformatics, [doi:10.1093/bib/bbae122](https://doi.org/10.1093/bib/bbae122)
-
-Historical-corpus accounting (retired predicates, canonical counterparts and the D9/R4 checks behind these numbers) is documented in [docs/STATUS.md](docs/STATUS.md#retired-predicate-accounting-2026-11-19).

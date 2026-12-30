@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -74,15 +73,9 @@ class NativePurityTest {
         "asm-tree",
         "asm-analysis",
         "asm-util",
-        "json-schema-validator",
-        "snakeyaml",
         "jackson-databind",
         "jackson-core",
         "jackson-annotations",
-        "jackson-dataformat-yaml",
-        "snakeyaml-engine",
-        "itu",
-        "slf4j-api",
         "junit-jupiter",
         "junit-jupiter-api",
         "junit-jupiter-engine",
@@ -156,7 +149,7 @@ class NativePurityTest {
         assertTrue(unexpected.isEmpty(),
             () -> "undocumented artifact on the acceptance classpath (add it to"
                 + " docs/DEPENDENCIES.md with its license, or remove the dependency): " + unexpected);
-        assertTrue(seen.contains("json-schema-validator") && seen.contains("snakeyaml")
+        assertTrue(seen.contains("jackson-databind")
                 && seen.contains("fair-bioheaders-core-wasm"),
             "the positive control: the declared dependencies must actually be present, got " + seen);
     }

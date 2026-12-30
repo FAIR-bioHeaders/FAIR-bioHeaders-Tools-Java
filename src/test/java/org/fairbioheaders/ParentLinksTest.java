@@ -42,14 +42,8 @@ class ParentLinksTest {
         return Fixtures.fhgff3LinkedTo(first);
     }
 
-    /** The reader under test; {@link SharedEngineParentLinksTest} runs the same tests on the engine. */
-    BioHeaders reader() {
-        return new BioHeaders(Options.builder().enableSharedEngine(false).build());
-    }
-
-    /** That reader's label for an FHGFF3 record that breaks its contract. */
-    String contractRule() {
-        return "schema";
+    private static BioHeaders reader() {
+        return new BioHeaders(Options.defaults());
     }
 
     private static ParentLinks.ParentSource supplies(String stated, byte[] file) {
@@ -149,7 +143,7 @@ class ParentLinksTest {
         assertEquals(1, result.parentLinkVerdicts().size(), result.parentLinkVerdicts().toString());
         assertEquals(ParentLinks.State.UNCHECKED, result.parentLinkVerdicts().get(0).state(),
             "a missing statement is a contract problem (the schema reports it), not a bad link");
-        assertTrue(result.hasRule(contractRule()), result.issues().toString());
+        assertTrue(result.hasRule("G2"), result.issues().toString());
     }
 
     @Test

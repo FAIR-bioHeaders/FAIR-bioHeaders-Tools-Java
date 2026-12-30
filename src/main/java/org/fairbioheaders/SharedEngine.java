@@ -25,15 +25,14 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The default reader: an adapter that verifies FASTA, GFA and GFF3 on the shared Rust engine through its
- * WebAssembly JVM host (Chicory). This class does not implement header rules: it passes the
- * exact decompressed input bytes to the engine, whole or as a stream, and maps the returned
- * report into the historical {@link VerifyResult}/{@link Issue} API.
+ * Verifies FASTA, GFA and GFF3 on the shared Rust engine through its WebAssembly JVM host
+ * (Chicory). This class implements no header rules: it passes the exact decompressed input bytes
+ * to the engine, whole or as a stream, and maps the returned report into {@link VerifyResult}
+ * and {@link Issue}.
  *
  * <p>Parent links are compared by {@link ParentLinks} with checksums the engine computes, one
  * streamed parent at a time. The FHT and FHGM draft lanes use the engine's own pinned revisions
- * ({@link #DRAFTS}); any other draft is a structured error, never a silent fallback to the
- * historical reader.
+ * ({@link #DRAFTS}); any other draft is a structured error.
  */
 final class SharedEngine {
 
@@ -54,11 +53,7 @@ final class SharedEngine {
     static final String PROFILE_SHA256 =
         "defb9a9f7ca42ac4744c81d985962459567c4cf2a90df25f896bd1bf994822b9";
 
-    /**
-     * The drafts the engine carries. FHGM is at the revision {@code schemas/bundled.json} pins. FHT
-     * is one day newer ({@code 4ddda69c}, 2026-11-19): it also refuses repeated parent entries and
-     * non-canonical parent checksums. A {@code V7} warning names the revision that was read.
-     */
+    /** The drafts the engine carries. A {@code V7} warning names the revision that was read. */
     static final List<String> DRAFTS = List.of("FHT", "FHGM");
 
     /** The rules about finding the header block and its one checksum line. */
@@ -185,8 +180,8 @@ final class SharedEngine {
 
     /**
      * {@code result} with a verdict for each {@code derivedFrom} link, where the caller supplied
-     * parents and the record was read and its contract could be selected for its container. As in
-     * the default reader, the caller's parents are not consulted for any other record.
+     * parents and the record was read and its contract could be selected for its container. The
+     * caller's parents are not consulted for any other record.
      */
     private static VerifyResult withParents(VerifyResult result, ParentLinks.ParentSource parents) {
         if (parents == null || result.metadata() == null || result.hasRule("R17")

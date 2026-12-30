@@ -35,21 +35,13 @@ development.
   and this tree must not duplicate its validation rules. Run
   `sh scripts/verify-core-wasm.sh` to resolve the pinned Maven Central
   dependency and verify the JAR and POM against the release hashes.
-- The historical Java reader remains only until it is removed:
-  `Options.builder().enableSharedEngine(false)`, system property
-  `org.fairbioheaders.sharedEngine=0` or environment variable
-  `FAIR_BIOHEADERS_SHARED_ENGINE=0`. Do not extend it. Its golden and
-  labelled-change discipline are unchanged.
-- Parent links use checksums the engine computes; the FHT lane and `FhgmModels`
-  run on the engine with its own pinned draft revisions. A request the engine
-  cannot meet is a structured `INVALID` result labelled `engine`, never a
-  silent fallback. `verifyFile` streams the decompressed input. The path uses
-  `FhCore.load()` (precompiled bundled module); it does not use or qualify
-  compiled-mode `new FhCore(module, true)` (Tools #338 remains engine-owned).
-- Pinned identities and measured evidence live in `docs/STATUS.md`;
-  `SharedEngineTest` pins installed artifact/module/engine/fixture identities,
-  valid/mismatch/malformed/unsupported/no-header/empty/gzip behavior, byte
-  preservation, cleaned-up engine handles and structured errors.
+- Parent links use checksums the engine computes. The FHT draft lane and `FhgmModels`
+  run on the engine with its own pinned draft revisions. An engine failure is an
+  `INVALID` result labelled `engine`; there is no other reader to fall back to.
+  `verifyFile` streams the decompressed input. The library uses `FhCore.load()` (the
+  precompiled bundled module), not `new FhCore(module, true)` (Tools #338).
+- `SharedEngineTest` pins the engine's artifact, module and version;
+  `docs/STATUS.md` has the test results.
 
 - Claude Code discovers [project skill links](.claude/skills/) at the repository root. Edit the [skill sources](.agent/.claude/skills/) when updating a skill.
 - Start OpenCode at the repository root. [`.opencode/opencode.json`](.opencode/opencode.json) loads the [OpenCode skill entries](.agent/.opencode/skills/), which point to the shared instructions.
@@ -86,10 +78,9 @@ historical facts, not future permission.
 ## Repository identity and ownership
 
 **FAIR-bioHeaders-Tools-Java** is back in active development. The Java
-client is migrating to the shared Rust engine via WebAssembly and Chicory
+client runs on the shared Rust engine via WebAssembly and Chicory
 ([Tools #249](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools/issues/249)).
-Preserve the existing Java API and tests during the migration. Verify each
-operation through the Java client before claiming backend support. Check
+Verify each operation through the Java client before claiming support. Check
 Maven Central publication separately. The [archived source snapshot](https://doi.org/10.5281/zenodo.24943920)
 remains a historical record. The original language library decision is
 recorded in FAIR-bioHeaders-Specification#52 (14 November 2026).
@@ -146,23 +137,9 @@ job, never with the released ones.
 
 ## Technical constraints of this tree
 
-- The released contracts declare JSON Schema **draft/2020-12** (verified at
-  the v0.6.0 tag and in every bundled copy). Validation must stay dialect-
-  correct: networknt json-schema-validator with format assertions, and the
-  version-gated `if`/`then` conditionals must actually fire (see
-  `CapabilityTest`). Do not swap in a draft-07-capped validator.
-- The header checksum is **SHA-512/256 over exact file bytes** minus the one
-  checksum line and its terminator (FORMAT.md R1-R5). Use
-  `MessageDigest.getInstance("SHA-512/256")`; never truncated SHA-512, never
-  MD5, and compare digests as exact strings.
-- YAML scalar typing must satisfy the R12 1.1/1.2-agreement rule as the
-  reference toolkit resolves it — that is why `PortableYaml` carries its own
-  resolver table. Changing YAML dependencies silently changes validity;
-  re-run the `PortableYamlR12Test` table and the shared vectors after any bump.
-- Bundled schema copies are frozen bytes of specification tags, recorded in
-  `schemas/provenance.json` with SHA-256; refreshes must add new files for a
-  new release, never overwrite frozen copies, and `CapabilityTest` re-verifies
-  every digest.
+- Rules belong to the engine: checksums, YAML, schema selection and validation. Do
+  not add one here. A wrong verdict is an issue for FAIR-bioHeaders-Tools.
+- Compare checksums as exact strings.
 
 ## Verification
 
@@ -178,9 +155,7 @@ Acceptance is the shared conformance suite in FAIR-bioHeaders-Specification
 per-language suite. Run every vector your slice honestly covers, name and
 explain the vectors you cannot run, and never claim family parity from a
 partial run (`docs/STATUS.md` records the current counts). Fetch the
-specification checkout before relying on it; checkouts lag. For checksum or
-parser changes, run the vectors per format and record environment and results;
-for schema-bundle changes, re-verify bytes against the tags. Record checks
+specification checkout before relying on it; checkouts lag. Record checks
 actually run; report failures verbatim; do not fabricate test counts.
 
 ## Licensing and historical material
@@ -205,8 +180,8 @@ this repository's own [`llms.txt`](llms.txt) mirrors the Java-relevant facts):
   the checksum; `bioheaders verify` checks it; `bioheaders strip` removes it.
   This Java library verifies, it never writes. Never write or edit a checksum
   by hand.
-- Cite a versioned schema in `schema` (`https://w3id.org/fair-bioheaders/fhr/v0.6.0`,
-  `.../fhp/v0.6.0`, `.../fhgff3/v0.6.0`) with its `schemaVersion` from the
+- Cite a versioned schema in `schema` (`https://w3id.org/fair-bioheaders/fhr/v1.0.0`,
+  `.../fhp/v1.0.0`, `.../fhgff3/v1.0.0`) with its `schemaVersion` from the
   shared registry; required fields are in `fhr.json`, `fhp.json` and
   `fhgff3.json` — never invent values for them.
 - Strict FASTA readers (samtools faidx and the rest of htslib, Picard,
@@ -222,31 +197,15 @@ this repository's own [`llms.txt`](llms.txt) mirrors the Java-relevant facts):
 
 This section applies only to FAIR-bioHeaders-Tools-Java.
 
-- Module map: `HeaderScan` (R1-R7/R10/G1 bytes + checksum coverage),
-  `PortableYaml` (R8/R12/R13 typing into Jackson `JsonNode`), `SchemaSelection`
-  (V1-V6 + near-miss, and V7 when a draft row is opted in), `SchemaBundle`
-  (bundled contracts + networknt validation + draft digest verification),
-  `TypeRegistry`/`HeaderTypeDef` (header types as registry data), `Options`
-  (the V7 draft opt-in and the switch back to the historical reader), `SharedEngine`
-  (the default path, on `fair-bioheaders-core-wasm` through Chicory; passes
-  exact bytes to the engine and maps its report into `VerifyResult`/`Issue`),
-  `DraftLog` (the `java.util.logging` channel for lane warnings),
-  `UriSchemes`/`UriFields` (R14, field list derived from the contract being
-  applied), `ParentLinks` (per-entry `derivedFrom` verdicts), `BioHeaders`
-  (facade), `cli.Main` (verify/version; `Main.run` is testable in-process).
-  Public API is `org.fairbioheaders.BioHeaders`, `VerifyResult`, `Issue`,
-  `Kind`, `FhType`, `Options`, `ParentLinks`, `SchemaBundle.Draft`; everything
-  else is internal. `scripts/verify-core-wasm.sh` checks the Maven-resolved
-  JAR and POM against the official core release.
-- **The historical reader's behavior is pinned by a golden.**
-  `src/test/resources/golden/default-behavior-v0.6.0.json` is the canonical
-  fingerprint generated from commit `237da6c` (released-contract behavior: 228
-  vector verdicts, 304 selection outcomes, 47 header documents, the release
-  registry, container inference) and `DefaultBehaviorGoldenTest` requires it to
-  reproduce byte-for-byte. A change that moves the fingerprint is allowed only
-  as a labelled behavior change with the reason stated and the golden regenerated
-  from the *predecessor* commit — never refresh the golden to make a test pass.
-  `GoldenDumpTest -Dfh.golden.write=<path>` is the generator.
+- Module map: `BioHeaders` (the entry point: opens files, picks the container),
+  `SharedEngine` (every engine call, and its reports as `VerifyResult`/`Issue`),
+  `EnginePool` (idle engines), `Gunzip` (R1 transport), `ParentLinks` (per-entry
+  `derivedFrom` verdicts), `FhgmModels` (the FHGM draft), `Options` (the V7 opt-in),
+  `DraftLog` (the `java.util.logging` channel for V7 warnings), `cli.Main`
+  (verify/version; `Main.run` is testable in-process). Public API is `BioHeaders`,
+  `VerifyResult`, `Issue`, `Severity`, `Kind`, `FhType`, `Options`, `ParentLinks` and
+  `FhgmModels`; everything else is internal. `scripts/verify-core-wasm.sh` checks the
+  engine's JAR and POM against its release.
 - Java 17 is the baseline; keep dependencies few and licensed per
   docs/DEPENDENCIES.md, and never add one without recording its license there.
   The shared-engine artifact and its Chicory/ASM transitives are in that record
@@ -256,31 +215,15 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   `FH_SPEC_DIR` or a sibling directory; without one they skip (never pass).
   CI clones the specification at a pinned tag and passes it explicitly. Run
   `sh scripts/verify-core-wasm.sh` first in fresh environments/CI.
-- Draft evidence is a separate tagged test group: `./mvnw test
-  -DexcludedGroups=draft -Dfh.spec.dir=<spec>` is released-contract acceptance
-  (guard floor 633, measured 633 on 2026-12-31: 228 vectors on each reader plus shared-engine,
-  CLI/options and historical tests; measured 374 on 2026-12-18), and `./mvnw test -Dgroups=draft
-  -Dfh.fht.dir=<FHT-Specification>/conformance
-  -Dfh.fhgm.dir=<FHGM-Specification>/development/conformance` is rule V7 evidence
-  (guard floor 450, measured 450 on 2026-12-29: 144 FHT and FHGM vectors on the shared engine, and
-  the 298 of 2026-11-19: the re-pin plus its two review rounds — 82 FHT vectors,
-  82 lane-off controls, 62 FHGM vectors, 16 round-one verdict-precision tests, 16 carrier-citation cells,
-  17 second-round review cases, 1 text-scope derivation test, 2 ledgers — and 10 FHT ECMA-whitespace
-  cases for #16; `ReportBoundConsistencyTest` holds the prose to `build.yml`). CI runs them as
-  separate labelled jobs. The receipts
-  (`target/default-behavior-golden.properties`,
-  `target/fht-draft-vectors.properties`,
-  `target/fhgm-draft-vectors.properties`) plus
-  `.github/scripts/assert-reports.sh` keep a zero-test, missing-fixture or
-  silent-skip outcome from reading as a pass. Never merge the two counts into one
-  support number. Suites are re-pinned deliberately (digest first, count second);
-  never automate a re-pin.
+- Draft evidence is a separate tagged test group (`-Dgroups=draft`), counted apart
+  from the released one (`-DexcludedGroups=draft`). `docs/NATIVE-ACCEPTANCE.md` has the
+  commands and bounds; `.github/scripts/assert-reports.sh` fails on any skip, so a
+  missing checkout never reads as a pass. The suites are pinned in `DraftPins`;
+  re-pin them deliberately (digest first, count second), never automatically.
 - Do not "upgrade" this slice into writing headers, microdata/JSON-LD or
   feature validation in a mixed PR — those are separately scoped issues;
-  update `docs/STATUS.md` (implemented / not implemented / not verified) and the
-  cell in `docs/CAPABILITY-MATRIX.md` with every behavior change. A matrix cell may
-  only move to `yes` when a named test or vector set backs it; an unfillable cell
-  stays published as not-supported-yet with its reason.
+  update `docs/STATUS.md` and `docs/CAPABILITY-MATRIX.md` with every behavior change.
+  A matrix cell may only move to `yes` when a named test or vector set backs it.
 - Publishing releases, tags, Maven Central deployment, Zenodo records or
   GitHub Release objects is a separate maintainer action (including publication
   of the shared-engine artifact, which belongs to FAIR-bioHeaders-Tools). Agents

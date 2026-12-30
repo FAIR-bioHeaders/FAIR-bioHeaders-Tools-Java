@@ -15,9 +15,7 @@ import java.util.List;
 import org.fairbioheaders.BioHeaders;
 import org.fairbioheaders.FhgmModels;
 import org.fairbioheaders.Issue;
-import org.fairbioheaders.Kind;
 import org.fairbioheaders.Options;
-import org.fairbioheaders.SchemaBundle;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -67,21 +65,13 @@ public final class FhgmHarness {
     private final Path suiteDir;
     private final JsonNode manifest;
     private final FhgmModels models;
-    private final SchemaBundle.Draft pin;
     private final String drift;
 
     public FhgmHarness() {
-        this(false);
-    }
-
-    /** The suite on the historical checker, or on the shared engine's. */
-    public FhgmHarness(boolean sharedEngine) {
         this.suiteDir = locate();
         this.manifest = suiteDir == null ? null
             : JSON.readTree(suiteDir.resolve("manifest.json").toFile());
-        this.pin = SchemaBundle.getDefault().draft("FHGM");
-        this.models = new FhgmModels(Options.builder().enableDraft("FHGM")
-            .enableSharedEngine(sharedEngine).build());
+        this.models = new FhgmModels(Options.builder().enableDraft("FHGM").build());
         this.drift = checkSuiteBytes();
     }
 
@@ -96,39 +86,19 @@ public final class FhgmHarness {
     }
 
     private String checkSuiteBytes() {
-        if (suiteDir == null || pin == null) {
+        if (suiteDir == null) {
             return null;
         }
         try {
-            String manifestActual = SchemaBundle.sha256(Files.readAllBytes(suiteDir.resolve("manifest.json")));
-            if (pin.suiteManifestSha256() != null && !pin.suiteManifestSha256().isBlank()
-                    && !manifestActual.equals(pin.suiteManifestSha256())) {
-                return "FHGM-Specification checkout has development/conformance/manifest.json"
-                    + " sha256 " + manifestActual + " but the registry pins "
-                    + pin.suiteManifestSha256() + " (suite commit " + pin.suiteCommit() + ")";
-            }
-            Path repo = suiteDir.getParent().getParent();
-            for (SchemaBundle.Draft.Artifact artifact : pin.pinnedArtifacts()) {
-                Path live = repo.resolve(artifact.sourcePath());
-                if (!Files.isRegularFile(live)) {
-                    return "the pinned FHGM artifact " + artifact.sourcePath()
-                        + " is not in the checkout at " + live;
-                }
-                String actual = SchemaBundle.sha256(Files.readAllBytes(live));
-                if (!actual.equals(artifact.sha256())) {
-                    return "FHGM-Specification checkout has " + artifact.sourcePath() + " sha256 "
-                        + actual + " but this jar pins " + artifact.sha256() + " (commit "
-                        + pin.commit() + "); re-pin deliberately before reading drafts";
-                }
-            }
-            return null;
+            return DraftPins.FHGM.drift(suiteDir.getParent().getParent(),
+                suiteDir.resolve("manifest.json"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     public boolean available() {
-        return suiteDir != null && manifest != null && drift == null && pin != null;
+        return suiteDir != null && manifest != null && drift == null;
     }
 
     public String drift() {
@@ -140,28 +110,28 @@ public final class FhgmHarness {
     }
 
     public String pinnedCommit() {
-        return pin == null ? null : pin.commit();
+        return DraftPins.FHGM.contracts().get(0).commit();
     }
 
     public String pinnedSha256() {
-        return pin == null ? null : pin.sha256();
+        return DraftPins.FHGM.contracts().get(0).sha256();
     }
 
     /** The commit the transport overlay's own pinned bytes came from (distinct from the record contract's). */
     public String transportCommit() {
-        return pin == null ? null : pin.transportCommit();
+        return DraftPins.FHGM.contracts().get(1).commit();
     }
 
     public String transportSha256() {
-        return pin == null ? null : pin.transportSha256();
+        return DraftPins.FHGM.contracts().get(1).sha256();
     }
 
     public String suiteCommit() {
-        return pin == null ? null : pin.suiteCommit();
+        return DraftPins.FHGM.suiteCommit();
     }
 
     public String suiteManifestSha256() {
-        return pin == null ? null : pin.suiteManifestSha256();
+        return DraftPins.FHGM.suiteManifestSha256();
     }
 
     public int manifestVectorCount() {
@@ -179,15 +149,6 @@ public final class FhgmHarness {
         }
         manifest.get("vectors").forEach(out::add);
         return out;
-    }
-
-    /** The model checker's own report on one manifest vector, with the history it names. */
-    FhgmModels.Report report(JsonNode vector) {
-        List<byte[]> predecessors = new ArrayList<>();
-        for (JsonNode prior : vector.path("context").path("predecessors")) {
-            predecessors.add(readInside(resolve(prior.asString())));
-        }
-        return models.check(readInside(resolve(vector.get("file").asString())), predecessors);
     }
 
     /** Run one manifest vector. */
@@ -215,8 +176,8 @@ public final class FhgmHarness {
             if (wantSize >= 0 && data.length != wantSize) {
                 problems.add("fixture is " + data.length + " bytes, manifest records " + wantSize);
             }
-            if (!wantSha.isEmpty() && !wantSha.equals(SchemaBundle.sha256(data))) {
-                problems.add("fixture sha256 " + SchemaBundle.sha256(data)
+            if (!wantSha.isEmpty() && !wantSha.equals(DraftPins.sha256(data))) {
+                problems.add("fixture sha256 " + DraftPins.sha256(data)
                     + " != manifest " + wantSha);
             }
         }

@@ -18,7 +18,7 @@
 
   <name>FAIR-bioHeaders Tools (Java)</name>
   <description>Java library and CLI for reading, schema-validating and
-    checksum-verifying FAIR-bioHeaders headers (FHR, FHP, FHGFF3).</description>
+    checksum-verifying FAIR-bioHeaders headers (FHR, FHP, FHGFF3, FHT).</description>
   <url>https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Tools-Java</url>
 
   <licenses>
@@ -31,11 +31,8 @@
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.release>17</maven.compiler.release>
-    <!-- Version choices are documented in docs/DEPENDENCIES.md; the E0
-         capability study (2026-11-14) proved draft/2020-12 support for the
-         released contracts with json-schema-validator 3.0.9 on JDK 17. -->
-    <version.json-schema-validator>3.0.9</version.json-schema-validator>
-    <version.snakeyaml>2.7</version.snakeyaml>
+    <!-- Version choices are documented in docs/DEPENDENCIES.md. -->
+    <version.jackson>3.1.8</version.jackson>
     <version.junit>5.11.4</version.junit>
     <!-- Maven Central. CI pins the resolved JAR and POM in scripts/verify-core-wasm.sh. -->
     <version.core-wasm>0.11.0</version.core-wasm>
@@ -48,14 +45,9 @@
       <version>${version.core-wasm}</version>
     </dependency>
     <dependency>
-      <groupId>com.networknt</groupId>
-      <artifactId>json-schema-validator</artifactId>
-      <version>${version.json-schema-validator}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.yaml</groupId>
-      <artifactId>snakeyaml</artifactId>
-      <version>${version.snakeyaml}</version>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${version.jackson}</version>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>

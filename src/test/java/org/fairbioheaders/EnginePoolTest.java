@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 class EnginePoolTest {
 
     private static final BioHeaders ENGINE =
-        new BioHeaders(Options.builder().enableSharedEngine(true).build());
+        new BioHeaders(Options.defaults());
 
     @BeforeEach
     void empty() {
@@ -151,14 +151,14 @@ class EnginePoolTest {
     void oneReaderGivesEveryThreadItsOwnFilesVerdict() throws Exception {
         List<byte[]> files = new ArrayList<>();
         List<String> want = new ArrayList<>();
-        BioHeaders historical = new BioHeaders(Options.builder().enableSharedEngine(false).build());
         for (int i = 0; i < 24; i++) {
             byte[] file = Fixtures.fhrFasta(">seq" + i + "\n" + "ACGT".repeat(i * 500 + 1) + "\n");
             if (i % 3 == 0) {
                 file[file.length - 2] = 'A';
             }
             files.add(i % 8 == 7 ? "junk".getBytes(StandardCharsets.UTF_8) : file);
-            want.add(verdict(historical, files.get(i)));
+            want.add(i % 8 == 7 ? "INVALID null" : (i % 3 == 0 ? "INVALID " : "VALID ")
+                + Fixtures.referenceChecksum(file, ";~ checksum:"));
         }
         var threads = Executors.newFixedThreadPool(6);
         try {

@@ -56,7 +56,7 @@ public final class ConformanceHarness {
         this(new BioHeaders());
     }
 
-    /** The suite run by {@code verifier}, for example the historical reader. */
+    /** The suite run by {@code verifier}. */
     public ConformanceHarness(BioHeaders verifier) {
         this.verifier = verifier;
         this.specDir = locateSpec();
@@ -215,8 +215,8 @@ public final class ConformanceHarness {
     }
 
     /**
-     * An issue's label, with the names the shared engine gives a contract violation read as the
-     * historical {@code schema}: {@code P1} (FHP), {@code G2} (FHGFF3) and {@code SCHEMA.<type>}.
+     * An issue's label, with the engine's names for a contract violation - {@code P1} (FHP),
+     * {@code G2} (FHGFF3) and {@code SCHEMA.<type>} - read as {@code schema}.
      */
     static String label(Issue issue) {
         String rule = issue.rule();
@@ -229,8 +229,8 @@ public final class ConformanceHarness {
      * the R14 link pattern of the v1.0.0 contracts,
      * and the selection rules V1-V3, V5, V6 and V8, whose failure shows as the record not satisfying
      * the contract it selected) surface as {@code schema} errors from the validator, so a schema
-     * error is their evidence (see {@link #label} for the shared engine's names); a GFF3 header citing another type is refused as the wrong
-     * container before any validation (G3). R1 and R4 define which bytes are hashed and how the digest is
+     * error is their evidence (see {@link #label}); a GFF3 header citing another type is refused as the wrong
+     * container (R17). R1 and R4 define which bytes are hashed and how the digest is
      * written, so a file that breaks them states a checksum that does not match the covered bytes
      * (R3) or is not a canonical 44-character value (R5). G1 also defines where the GFF3 header
      * block ends, and a {@code #~} line after {@code ##FASTA} is reported as the late header line
@@ -238,8 +238,7 @@ public final class ConformanceHarness {
      */
     public static Set<String> evidenceFor(String rule) {
         return switch (rule) {
-            case "G3" -> Set.of("G3", "schema", "container");
-            case "R17" -> Set.of("R17", "container");
+            case "G3" -> Set.of("G3", "schema", "R17");
             case "P1", "P2", "G2", "R15", "V1", "V2", "V3", "V5", "V6", "V8", "R14" -> Set.of(rule, "schema");
             case "R1" -> Set.of("R1", "R3");
             case "R4" -> Set.of("R4", "R3", "R5");

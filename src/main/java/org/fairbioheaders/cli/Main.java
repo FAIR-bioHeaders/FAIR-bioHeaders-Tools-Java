@@ -20,7 +20,6 @@ import org.fairbioheaders.BioHeaders;
 import org.fairbioheaders.Issue;
 import org.fairbioheaders.Options;
 import org.fairbioheaders.ParentLinks;
-import org.fairbioheaders.SchemaBundle;
 import org.fairbioheaders.VerifyResult;
 
 /**
@@ -43,11 +42,6 @@ public final class Main {
     }
 
     public static void main(String[] args) {
-        // The schema validator logs through the SLF4J API, and no logging backend ships with this
-        // command; without this, SLF4J prints a three-line "no providers" notice on every run.
-        if (System.getProperty("slf4j.internal.verbosity") == null) {
-            System.setProperty("slf4j.internal.verbosity", "ERROR");
-        }
         System.exit(run(args, System.out));
     }
 
@@ -57,7 +51,6 @@ public final class Main {
         List<String> parents = new ArrayList<>();
         List<String> draftNames = new ArrayList<>();
         boolean draftFlag = false;
-        boolean sharedEngineFlag = false;
         String command = null;
 
         for (int i = 0; i < args.length; i++) {
@@ -65,7 +58,6 @@ public final class Main {
             switch (arg) {
                 case "verify", "version", "help" -> command = command == null ? arg : command;
                 case "--experimental-drafts" -> draftFlag = true;
-                case "--shared-engine" -> sharedEngineFlag = true;
                 case "--draft" -> {
                     if (i + 1 >= args.length) {
                         out.println("--draft needs a type name");
@@ -117,17 +109,10 @@ public final class Main {
         if (draftFlag) {
             builder.enableDraftContracts(true);
         }
-        if (sharedEngineFlag) {
-            builder.enableSharedEngine(true);
-        }
         builder.enableDrafts(draftNames);
-        Options options = draftFlag || !draftNames.isEmpty() || sharedEngineFlag
+        Options options = draftFlag || !draftNames.isEmpty()
             ? builder.build() : Options.fromEnvironment();
         BioHeaders verifier = new BioHeaders(options);
-        if (!options.sharedEngineEnabled()) {
-            out.println("note: the historical Java reader is selected; it knows no contract after"
-                + " specification v0.6.0 and will be removed.");
-        }
         for (String name : options.draftSelection()) {
             if (!verifier.declaredDraftTypes().contains(name)) {
                 print(out, "unknown draft type " + name + "; declared types: "
@@ -217,15 +202,11 @@ public final class Main {
         return sb == null ? text : sb.toString();
     }
 
-    /** What {@code version} prints: the reader in use and the drafts it can be asked for. */
+    /** What {@code version} prints. */
     static void version(PrintStream out) {
-        Options options = Options.fromEnvironment();
-        String reader = options.sharedEngineEnabled() ? "engine " + BioHeaders.engineVersion()
-            : "historical Java reader, contracts up to "
-                + SchemaBundle.getDefault().currentRelease();
-        out.println("fair-bioheaders-java " + VERSION + " (" + reader
+        out.println("fair-bioheaders-java " + VERSION + " (engine " + BioHeaders.engineVersion()
             + "; drafts, opt-in and not released: "
-            + String.join(", ", new BioHeaders(options).declaredDraftTypes()) + ")");
+            + String.join(", ", new BioHeaders(Options.defaults()).declaredDraftTypes()) + ")");
     }
 
     private static final Pattern EXPLICIT_PARENT = Pattern.compile(
@@ -311,8 +292,8 @@ public final class Main {
                                        .gff) file, optionally ending .gz or .bgz; gzip
                                        and bgzip are decompressed as the file streams
                                        (FORMAT.md R1)
-              version                  print this library's version, the engine's, and
-                                       the drafts that can be asked for
+              version                  print the versions of this library and its
+                                       engine, and the drafts it can read
               help                     print this text
 
             verify flags:
@@ -323,9 +304,6 @@ public final class Main {
                                        opt-in is available through
                                        -Dorg.fairbioheaders.experimental.drafts=1 or
                                        FAIR_BIOHEADERS_EXPERIMENTAL_DRAFTS=1.
-              --shared-engine          verify on the shared Rust engine. This is the default;
-                                       the flag is kept so that existing commands work, and
-                                       wins over -Dorg.fairbioheaders.sharedEngine=0.
               --draft TYPE             opt in to one named draft only (repeatable), e.g.
                                        --draft FHT; implies --experimental-drafts
               --parent FILE            offer a candidate parent file (repeatable). A

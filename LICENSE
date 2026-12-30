@@ -19,20 +19,10 @@ versions of other projects retain the permissions under which they were
 distributed, and this file does not revoke any previously granted rights.
 
 Third-party material retains its own applicable licenses and notices.
-The runtime and test dependencies resolved by Maven (networknt
-json-schema-validator, Jackson, SnakeYAML, SLF4J, JUnit) are not covered
+The runtime and test dependencies resolved by Maven
+(fair-bioheaders-core-wasm, Chicory, ASM, Jackson, JUnit) are not covered
 by the MPL text below; each dependency keeps its own license, recorded
-per version in docs/DEPENDENCIES.md. The JSON Schema contract copies under
-src/main/resources/org/fairbioheaders/schemas/ are verbatim,
-byte-for-byte copies of released files of FAIR-bioHeaders-Specification
-(see schemas/provenance.json for tags, commits and digests). They are
-redistributed under the terms of that repository's LICENSE: the
-project's specifications and schemas are MPL-2.0 for contributions from
-March 2025 onward, and that file also preserves the historical USDA
-public-domain notice for material predating it; nothing here narrows
-those terms. Within such redistributed files, file notices and version
-history identify provenance; a file's most recent modification date
-alone does not determine the status of every portion of that file.
+per version in docs/DEPENDENCIES.md.
 
 2. Mozilla Public License 2.0
 

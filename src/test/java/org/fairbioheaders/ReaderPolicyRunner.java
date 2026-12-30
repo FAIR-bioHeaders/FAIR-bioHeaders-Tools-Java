@@ -6,6 +6,9 @@ import java.util.HexFormat;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import io.github.fairbioheaders.core.FhCore;
+import io.github.fairbioheaders.core.FhEngine;
+
 public final class ReaderPolicyRunner {
     public static void main(String[] args) throws Exception {
         if (args.length != 1) throw new IllegalArgumentException("name the exact reader-policy directory");
@@ -13,13 +16,10 @@ public final class ReaderPolicyRunner {
         ObjectMapper json = new ObjectMapper();
         JsonNode cases = json.readTree(Files.readString(root.resolve("cases.json"))).get("cases");
         if (cases.size() != 64) throw new IllegalStateException("unexpected corpus count");
-        SchemaBundle bundle = SchemaBundle.getDefault();
-        SchemaSelection selector = new SchemaSelection(bundle);
         BioHeaders reader = new BioHeaders();
         var probe = (tools.jackson.databind.node.ObjectNode) json.readTree(Files.readString(root.resolve(cases.get(0).path("file").asString())));
         probe.putObject("x-probe").put("checksum", "B".repeat(43) + "=");
-        var selectedProbe = selector.selectRecord(probe);
-        if (!SchemaBundle.validate(bundle.contract(selectedProbe.type(), selectedProbe.release()), probe).isEmpty())
+        if (!record(json.writeValueAsBytes(probe), FhCore.C_METADATA_JSON).equals("valid"))
             throw new IllegalStateException("an arbitrary extension checksum must remain opaque");
         int failed = 0;
         for (JsonNode c : cases) {
@@ -30,10 +30,8 @@ public final class ReaderPolicyRunner {
             String actual;
             try {
                 if (c.path("operation").asString().equals("metadata")) {
-                    JsonNode record = c.path("serialization").asString("").equals("yaml") ?
-                        PortableYaml.load(Files.readString(file)) : json.readTree(bytes);
-                    var selected = selector.selectRecord(record);
-                    actual = SchemaBundle.validate(bundle.contract(selected.type(), selected.release()), record).isEmpty() ? "valid" : "invalid";
+                    actual = record(bytes, c.path("serialization").asString("").equals("yaml")
+                        ? FhCore.C_METADATA_YAML : FhCore.C_METADATA_JSON);
                 } else {
                     Kind kind = switch (c.path("format").asString()) {
                         case "gfa" -> Kind.GFA;
@@ -41,12 +39,9 @@ public final class ReaderPolicyRunner {
                         default -> Kind.FASTA;
                     };
                     var result = reader.verify(BioHeaders.readAll(file), kind);
-                    actual = result.status() == VerifyResult.Status.UNSUPPORTED_VERSION ? "unsupported-version"
-                        : result.isValid() ? "valid" : "invalid";
+                    actual = verdict(result);
                 }
-            } catch (SchemaSelection.Unsupported e) {
-                actual = "unsupported-version";
-            } catch (ScanException | Gunzip.FormatException e) {
+            } catch (Gunzip.FormatException e) {
                 actual = "invalid";
             }
             String expected = c.path("result").asString(c.path("expected").asString());
@@ -65,5 +60,17 @@ public final class ReaderPolicyRunner {
             + " (JSON-LD/microdata unsupported)");
         outcomes.stream().filter(o -> o.ran() && !o.passed()).forEach(System.out::println);
         if (ran != 254 || bad != 0 || notRun != 65) System.exit(1);
+    }
+
+    /** The engine's verdict on a bare metadata record, which this library's own API does not read. */
+    private static String record(byte[] bytes, int container) {
+        try (FhEngine engine = FhCore.load().engine()) {
+            return verdict(SharedEngine.mapReport(engine.validate(bytes, container)));
+        }
+    }
+
+    private static String verdict(VerifyResult result) {
+        return result.status() == VerifyResult.Status.UNSUPPORTED_VERSION ? "unsupported-version"
+            : result.isValid() ? "valid" : "invalid";
     }
 }
