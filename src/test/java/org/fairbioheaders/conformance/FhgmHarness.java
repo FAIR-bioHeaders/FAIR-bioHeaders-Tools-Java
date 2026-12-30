@@ -71,11 +71,17 @@ public final class FhgmHarness {
     private final String drift;
 
     public FhgmHarness() {
+        this(false);
+    }
+
+    /** The suite on the historical checker, or on the shared engine's. */
+    public FhgmHarness(boolean sharedEngine) {
         this.suiteDir = locate();
         this.manifest = suiteDir == null ? null
             : JSON.readTree(suiteDir.resolve("manifest.json").toFile());
         this.pin = SchemaBundle.getDefault().draft("FHGM");
-        this.models = new FhgmModels(Options.builder().enableDraft("FHGM").build());
+        this.models = new FhgmModels(Options.builder().enableDraft("FHGM")
+            .enableSharedEngine(sharedEngine).build());
         this.drift = checkSuiteBytes();
     }
 
@@ -175,6 +181,15 @@ public final class FhgmHarness {
         return out;
     }
 
+    /** The model checker's own report on one manifest vector, with the history it names. */
+    FhgmModels.Report report(JsonNode vector) {
+        List<byte[]> predecessors = new ArrayList<>();
+        for (JsonNode prior : vector.path("context").path("predecessors")) {
+            predecessors.add(readInside(resolve(prior.asString())));
+        }
+        return models.check(readInside(resolve(vector.get("file").asString())), predecessors);
+    }
+
     /** Run one manifest vector. */
     public Outcome run(JsonNode vector) {
         String id = vector.get("id").asString();
@@ -227,7 +242,8 @@ public final class FhgmHarness {
 
         JsonNode layers = vector.path("layers");
         boolean carrierSchemaErrors = report.carrier().issues().stream()
-            .anyMatch(i -> i.rule().equals("schema"));
+            .anyMatch(i -> i.severity() == org.fairbioheaders.Severity.ERROR
+                && (i.rule().equals("R15") || ConformanceHarness.label(i).equals("schema")));
         String wantBase = layers.path("base").asString("");
         if ("reject".equals(wantBase) && !carrierSchemaErrors) {
             problems.add("layers.base=reject but the released FHGFF3 contract accepted the header");

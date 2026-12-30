@@ -148,13 +148,14 @@ Cells a reviewer should not have to guess about:
 
 * Released-contract acceptance: 228 of 291 shared vectors run; 63 declared
   not-run with reason 1 above.
-* Draft evidence, in the labelled `draft-vectors` job only (298 tests measured
-  2026-11-19 on the pinned baseline and unchanged on 2026-12-18: 82 FHT vectors
+* Draft evidence, in the labelled `draft-vectors` job only (449 tests measured
+  2026-12-29 on the pinned baseline: 144 FHT and FHGM vectors on the shared engine,
+  and the 298 of 2026-11-19: 82 FHT vectors
   + 82 lane-off controls + 62 FHGM
   vectors + 10 FHGM rule tests + 16 FHGM verdict-precision tests + 16 FHGM
   carrier-citation cells + 18 second-round review cases + 2 ledgers + 10 FHT
   ECMA-whitespace cases = 298; released job
-  607 measured 2026-12-29, so 905 in total),
+  623 measured 2026-12-29, so 1072 in total),
   each suite's receipt naming the contract commit and digest and the suite commit
   and manifest digest it measured. Neither count is added to the 291, and neither
   is a support claim; the FHGM figure scores the widened K4 semantics this library
@@ -172,8 +173,8 @@ This is a separate opt-in path, not a change to the default matrix above.
 | --- | --- | --- |
 | default verification path (`Options.defaults()` / `new BioHeaders()`) | unchanged `yes` | historical Java reader; golden `default-behavior-v0.6.0.json` unchanged |
 | shared Rust engine through Chicory: FASTA, GFA and GFF3 verification | `yes` (opt-in only) | `Options.builder().enableSharedEngine(true)`, `-Dorg.fairbioheaders.sharedEngine=1`, `FAIR_BIOHEADERS_SHARED_ENGINE=1`, CLI `--shared-engine`; `fair-bioheaders-core-wasm:0.10.0` from official `core-v0.10.0` release, digest-verified by `scripts/verify-core-wasm.sh`; `SharedEngineTest` pins artifact/module/engine/fixture identities and valid/mismatch/malformed/unsupported/no-header/empty/gzip outcomes; `SharedEngineVectorTest` runs the 228 file vectors of specification v0.6.0 on it, with the same verdicts as the default reader |
-| shared engine with parent-link checks | `no` (structured rejection) | `engine` error, no fallback; `SharedEngineTest`/`CliTest` |
-| shared engine with draft-lane options | `no` (structured rejection) | `engine` error, no option forwarding; `SharedEngineTest`/`CliTest` |
+| shared engine with parent-link checks | `yes` (opt-in only) | checksums computed by the engine, one streamed parent at a time; `SharedEngineParentLinksTest` |
+| shared engine with draft lanes | `yes` (opt-in only, FHT and FHGM) | the 82 FHT and 62 FHGM draft vectors, `SharedEngineDraftVectorTest`; the engine reads its own FHT draft revision, `4ddda69c`; any other draft is an `engine` error, no fallback |
 | shared-engine streaming path | `yes` (opt-in only) | `verifyFile` hands the engine 1 MiB of decompressed input at a time; `SharedEngineTest`, and `SharedEngineVectorTest` compares it with the in-memory call |
 | shared-engine compiled runtime mode (`new FhCore(module, true)`) | not qualified / not used | this path uses `FhCore.load()`'s precompiled module; runtime compiled-mode cache is owned by Tools #338 |
 | Maven Central publication of `fair-bioheaders-core-wasm` | published upstream | Central JAR and POM checked against core-v0.10.0. The Java client remains a local snapshot |

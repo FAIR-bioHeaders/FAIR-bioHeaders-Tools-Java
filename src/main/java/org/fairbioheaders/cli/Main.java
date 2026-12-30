@@ -331,9 +331,9 @@ public final class Main {
               --shared-engine          opt in to verification on the shared Rust engine
                                        through Chicory (pinned
                                        fair-bioheaders-core-wasm 0.10.0). The default
-                                       historical Java reader is unchanged; the engine path
-                                       does not cover parent links or draft-lane options
-                                       yet.
+                                       historical Java reader is unchanged. Draft lanes use
+                                       the engine's own pinned revisions, named in their V7
+                                       warnings.
               --draft TYPE             opt in to one named draft only (repeatable), e.g.
                                        --draft FHT; implies --experimental-drafts
               --parent FILE            offer a candidate parent file (repeatable). A

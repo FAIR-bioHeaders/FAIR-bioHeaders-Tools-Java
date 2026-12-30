@@ -94,8 +94,8 @@ public final class Options {
 
     /**
      * Whether verification uses the opt-in shared Rust WebAssembly engine through Chicory. The
-     * default is false and keeps the historical Java reader's behavior; the engine path does not
-     * handle parent links or draft-lane options yet.
+     * default is false and keeps the historical Java reader's behavior; draft lanes
+     * on the engine use its own pinned revisions, which their {@code V7} warnings name.
      */
     public boolean sharedEngineEnabled() {
         return sharedEngineEnabled;

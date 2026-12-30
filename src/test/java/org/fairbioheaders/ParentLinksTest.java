@@ -42,6 +42,16 @@ class ParentLinksTest {
         return Fixtures.fhgff3LinkedTo(first);
     }
 
+    /** The reader under test; {@link SharedEngineParentLinksTest} runs the same tests on the engine. */
+    BioHeaders reader() {
+        return new BioHeaders();
+    }
+
+    /** That reader's label for an FHGFF3 record that breaks its contract. */
+    String contractRule() {
+        return "schema";
+    }
+
     private static ParentLinks.ParentSource supplies(String stated, byte[] file) {
         return (checksum, headerType, index) -> checksum.equals(stated)
             ? Optional.of(new ParentLinks.Parent(Kind.FASTA, file))
@@ -55,7 +65,7 @@ class ParentLinksTest {
         for (byte[] fixture : List.of(parent(), child(Fixtures.ABSENT))) {
             Kind kind = fixture == null ? Kind.FASTA
                 : (Fixtures.utf8(fixture).startsWith("##gff-version") ? Kind.GFF3 : Kind.FASTA);
-            VerifyResult own = new BioHeaders().verify(fixture, kind);
+            VerifyResult own = reader().verify(fixture, kind);
             assertFalse(own.hasRule("R2"), own.issues().toString());
             assertFalse(own.hasRule("R3"), own.issues().toString());
             assertEquals(Fixtures.statedChecksum(fixture), own.computedChecksum());
@@ -67,7 +77,7 @@ class ParentLinksTest {
     void aSuppliedParentThatHashesToTheStatedValueIsCheckedPass() {
         byte[] file = parent();
         String truth = Fixtures.statedChecksum(file);
-        VerifyResult result = new BioHeaders().verify(child(truth), Kind.GFF3, supplies(truth, file));
+        VerifyResult result = reader().verify(child(truth), Kind.GFF3, supplies(truth, file));
         List<ParentLinks.Verdict> verdicts = result.parentLinkVerdicts();
         assertEquals(2, verdicts.size(), "every derivedFrom entry gets a verdict");
         assertEquals(ParentLinks.State.CHECKED_PASS, verdicts.get(0).state(), verdicts.toString());
@@ -85,7 +95,7 @@ class ParentLinksTest {
         // Same shape, different bytes: the only way to state a checksum that a supplied parent
         // contradicts.
         String perturbed = (truth.charAt(0) == 'B' ? "C" : "B") + truth.substring(1);
-        VerifyResult result = new BioHeaders().verify(child(perturbed), Kind.GFF3,
+        VerifyResult result = reader().verify(child(perturbed), Kind.GFF3,
             supplies(perturbed, file));
         List<ParentLinks.Verdict> verdicts = result.parentLinkVerdicts();
         assertEquals(ParentLinks.State.CHECKED_FAIL, verdicts.get(0).state(), verdicts.toString());
@@ -99,12 +109,12 @@ class ParentLinksTest {
         byte[] file = parent();
         String truth = Fixtures.statedChecksum(file);
         String wrong = "B".repeat(43) + "=";
-        VerifyResult failing = new BioHeaders().verify(child(wrong), Kind.GFF3, supplies(wrong, file));
+        VerifyResult failing = reader().verify(child(wrong), Kind.GFF3, supplies(wrong, file));
         assertEquals(ParentLinks.State.CHECKED_FAIL, failing.parentLinkVerdicts().get(0).state());
         assertEquals(ParentLinks.State.UNCHECKED, failing.parentLinkVerdicts().get(1).state(),
             "an un-supplied link is never silently passed");
 
-        VerifyResult passing = new BioHeaders().verify(child(truth), Kind.GFF3, supplies(truth, file));
+        VerifyResult passing = reader().verify(child(truth), Kind.GFF3, supplies(truth, file));
         assertEquals(ParentLinks.State.CHECKED_PASS, passing.parentLinkVerdicts().get(0).state());
         assertEquals(ParentLinks.State.UNCHECKED, passing.parentLinkVerdicts().get(1).state());
     }
@@ -113,7 +123,7 @@ class ParentLinksTest {
     void anAbsentParentIsUncheckedAndChangesNoVerdict() {
         byte[] file = parent();
         String truth = Fixtures.statedChecksum(file);
-        VerifyResult result = new BioHeaders().verify(child(truth), Kind.GFF3,
+        VerifyResult result = reader().verify(child(truth), Kind.GFF3,
             (stated, headerType, index) -> Optional.empty());
         assertTrue(result.parentLinkVerdicts().stream()
             .allMatch(v -> v.state() == ParentLinks.State.UNCHECKED),
@@ -123,7 +133,7 @@ class ParentLinksTest {
 
     @Test
     void verifyWithoutAParentSourceNeverConsultsParents() {
-        VerifyResult plain = new BioHeaders().verify(child(Fixtures.ABSENT), Kind.GFF3);
+        VerifyResult plain = reader().verify(child(Fixtures.ABSENT), Kind.GFF3);
         assertTrue(plain.parentLinkVerdicts().isEmpty(), "the default reads one file only");
         assertFalse(plain.hasRule(ParentLinks.RULE));
     }
@@ -134,12 +144,12 @@ class ParentLinksTest {
             "derivedFrom:",
             "- headerType: FHR",
             "  relationship: annotates");
-        VerifyResult result = new BioHeaders().verify(noChecksum, Kind.GFF3,
+        VerifyResult result = reader().verify(noChecksum, Kind.GFF3,
             (stated, headerType, index) -> Optional.empty());
         assertEquals(1, result.parentLinkVerdicts().size(), result.parentLinkVerdicts().toString());
         assertEquals(ParentLinks.State.UNCHECKED, result.parentLinkVerdicts().get(0).state(),
             "a missing statement is a contract problem (the schema reports it), not a bad link");
-        assertTrue(result.hasRule("schema"), result.issues().toString());
+        assertTrue(result.hasRule(contractRule()), result.issues().toString());
     }
 
     @Test
@@ -154,7 +164,7 @@ class ParentLinksTest {
     void aParentThatIsNotAHeadedFileFailsLoudlyInsteadOfReportingUnchecked() {
         byte[] junk = ">seq1\nACGT\n".getBytes(StandardCharsets.UTF_8);
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-            () -> new BioHeaders().verify(child(Fixtures.ABSENT), Kind.GFF3,
+            () -> reader().verify(child(Fixtures.ABSENT), Kind.GFF3,
                 (stated, headerType, index) -> Optional.of(new ParentLinks.Parent(Kind.FASTA, junk))));
         assertTrue(e.getMessage().contains("not a readable headed"), e.getMessage());
     }
@@ -164,7 +174,7 @@ class ParentLinksTest {
             throws Exception {
         Path suite = java.nio.file.Files.createDirectories(dir.resolve("suite"));
         Path outside = java.nio.file.Files.write(dir.resolve("outside.fasta"), parent());
-        String stated = new BioHeaders().verify(parent(), Kind.FASTA).computedChecksum();
+        String stated = reader().verify(parent(), Kind.FASTA).computedChecksum();
         try {
             java.nio.file.Files.createSymbolicLink(suite.resolve("link.fasta"), outside);
         } catch (UnsupportedOperationException | java.io.IOException e) {

@@ -218,7 +218,7 @@ public final class ConformanceHarness {
      * An issue's label, with the names the shared engine gives a contract violation read as the
      * historical {@code schema}: {@code P1} (FHP), {@code G2} (FHGFF3) and {@code SCHEMA.<type>}.
      */
-    private static String label(Issue issue) {
+    static String label(Issue issue) {
         String rule = issue.rule();
         return rule.equals("P1") || rule.equals("G2") || rule.startsWith("SCHEMA.") ? "schema" : rule;
     }

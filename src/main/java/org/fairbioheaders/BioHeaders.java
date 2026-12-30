@@ -110,12 +110,12 @@ public final class BioHeaders {
     public VerifyResult verifyFile(Path file, ParentLinks.ParentSource parents) throws IOException {
         Kind kind = kindFor(file.getFileName().toString());
         if (options.sharedEngineEnabled()) {
-            VerifyResult rejection = SharedEngine.preflight(kind, parents, options);
+            VerifyResult rejection = SharedEngine.preflight(kind, options);
             if (rejection != null) {
                 return rejection;
             }
             try (InputStream in = openForEngine(file)) {
-                return SharedEngine.verify(in, kind);
+                return SharedEngine.verify(in, kind, parents, options);
             } catch (Gunzip.FormatException e) {
                 return new VerifyResult(VerifyResult.Status.INVALID, null, null, null,
                     List.of(Issue.error("R1", "invalid gzip input: " + e.getMessage())));
@@ -142,7 +142,7 @@ public final class BioHeaders {
      * one layer of transport (R1), so a file still gzip after {@link #open} removed a layer goes
      * to the engine as it is on disk: the engine removes that layer and judges what is inside.
      */
-    private static InputStream openForEngine(Path file) throws IOException {
+    static InputStream openForEngine(Path file) throws IOException {
         InputStream in = new BufferedInputStream(open(file), 1 << 16);
         try {
             if (!Gunzip.startsWithMagic(in)) {

@@ -63,7 +63,14 @@ public final class DraftHarness {
 
     private final Path suiteDir;
     private final JsonNode manifest;
+    /** A release-form FHT citation: the w3id release or the shared repository's raw tag. */
+    private static final java.util.regex.Pattern RELEASED_FHT = java.util.regex.Pattern.compile(
+        "https://w3id\\.org/fair-bioheaders/fht/v[0-9.]+"
+            + "|https://raw\\.githubusercontent\\.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification"
+            + "/v[0-9.]+/fht\\.json");
+
     private final BioHeaders reader;
+    private final boolean sharedEngine;
     private final String citation;
     private final String pinnedCommit;
     private final String pinnedSha256;
@@ -72,10 +79,17 @@ public final class DraftHarness {
     private final String drift;
 
     public DraftHarness() {
+        this(false);
+    }
+
+    /** The suite on the historical reader, or on the shared engine with its FHT lane open. */
+    public DraftHarness(boolean sharedEngine) {
+        this.sharedEngine = sharedEngine;
         this.suiteDir = locate();
         this.manifest = suiteDir == null ? null
             : JSON.readTree(suiteDir.resolve("manifest.json").toFile());
-        Options options = Options.builder().enableDraft("FHT").build();
+        Options options = Options.builder().enableDraft("FHT")
+            .enableSharedEngine(sharedEngine).build();
         this.reader = new BioHeaders(options);
         SchemaBundle.Draft row = fhtRow();
         this.citation = row == null ? null : row.citation();
@@ -246,7 +260,10 @@ public final class DraftHarness {
         boolean draftRouted = result.metadata() != null && citation != null
             && citation.equals(result.metadata().path("schema").asString(null));
         boolean warned = result.hasRule("V7");
-        if (draftRouted && !warned) {
+        // The engine stops at a value R13 refuses, before the contract (and so V7) is selected.
+        boolean stoppedAtYaml = sharedEngine && result.hasRule("R13")
+            && "R13".equals(vector.path("rule").asString(""));
+        if (draftRouted && !warned && !stoppedAtYaml) {
             problems.add("a record read through the draft lane must carry the V7 warning");
         }
         if (!draftRouted && warned) {
@@ -272,7 +289,16 @@ public final class DraftHarness {
                     + " != manifest " + want);
             }
         }
-        List<String> codes = result.issues().stream().map(Issue::rule).toList();
+        // The engine names the contract rule (SCHEMA.fht, R15) where the historical reader says
+        // "schema"; read both as the historical label.
+        List<String> codes = result.issues().stream()
+            .map(i -> sharedEngine && i.rule().equals("R15") ? "schema" : ConformanceHarness.label(i))
+            .toList();
+        // The engine's bundle has the released FHT 1.0 (specification v0.7.0), so a release-form
+        // FHT citation it does not carry is an unsupported version there, not an unknown type.
+        boolean releasedFht = sharedEngine && result.metadata() != null
+            && RELEASED_FHT.matcher(result.metadata().path("schema").asString("")).matches()
+            && result.status() == VerifyResult.Status.UNSUPPORTED_VERSION && codes.contains("V4");
         switch (vector.path("selfChecksum").asString("")) {
             case "matches" -> {
                 if (codes.contains("R3")) {
@@ -318,6 +344,7 @@ public final class DraftHarness {
             boolean ok = switch (label) {
                 case "R3-or-R5" -> codes.contains("R3") || codes.contains("R5");
                 case "R1-or-R3" -> codes.contains("R1") || codes.contains("R3");
+                case "V5" -> codes.contains("V5") || releasedFht;
                 default -> codes.contains(label);
             };
             if (!ok) {
@@ -326,7 +353,7 @@ public final class DraftHarness {
             }
         }
         if ("invalid-as-fhr".equals(vector.path("result").asString(""))) {
-            if (!codes.contains("V5")) {
+            if (!codes.contains("V5") && !releasedFht) {
                 problems.add("a release-form citation of an unregistered type must stay rule V5"
                     + " with the near-miss warning, got " + codes);
             }
