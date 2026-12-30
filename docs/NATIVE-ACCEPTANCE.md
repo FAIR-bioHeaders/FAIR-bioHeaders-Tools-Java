@@ -7,13 +7,12 @@ FAIR-bioHeaders-Tools-Java#3: what the primary jobs run, how to reproduce them
 exactly, which guards can make them fail, and what "native" means here as a
 checked property rather than an intention.
 
-> **2026-12-20 update.** The opt-in shared-engine slice runs the shared Rust
-> engine Wasm module through its pure-Java Chicory host
-> (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.10.0`), resolved from
-> Maven Central and verified against `core-v0.10.0`. It adds no native library, no JNI and no
-> foreign interpreter; the default path and the native Java reader are
-> unchanged. The engine host's compiled mode (`new FhCore(module, true)`) is
-> not used or claimed (Tools #338).
+> **The shared engine is the default reader.** It is a Rust engine compiled to
+> WebAssembly and run by the pure-Java Chicory host
+> (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.11.0`), resolved from
+> Maven Central and verified against `core-v0.11.0`. It adds no native library,
+> no JNI and no foreign interpreter. The engine host's compiled mode
+> (`new FhCore(module, true)`) is not used or claimed (Tools #338).
 
 ## The rule this satisfies
 
@@ -47,7 +46,7 @@ Everything below runs from the repository root. The Maven wrapper is pinned to
 Apache Maven 3.9.11; Java 17 is the baseline. CI verifies the dependency before testing.
 
 ```bash
-# 0. Verify the Maven Central JAR and POM against core-v0.10.0.
+# 0. Verify the Maven Central JAR and POM against core-v0.11.0.
 sh scripts/verify-core-wasm.sh
 
 # 1. Released-contract acceptance (the primary job). No draft tests.
@@ -150,9 +149,7 @@ It does not make FHT or FHGM supported. Draft evidence runs in its own labelled
 job and is reported separately; `docs/CAPABILITY-MATRIX.md` is the capability
 statement, including the 63 shared vectors this library does not run, the FHGM
 `gff3` feature layer it skips by design and the FHGM 1.2 matrix lane
-(`development/conformance/base_matrix.json`) it does not run. The
-shared-engine path is likewise an opt-in FASTA, GFA and GFF3 verification path, not a new
-default engine, contract adoption, release or Maven Central publication. Native
+(`development/conformance/base_matrix.json`) it does not run. Native
 acceptance does not claim compiled-mode `new FhCore(module, true)` behavior
 (Tools #338). Acceptance for the released types remains
 the shared language-neutral manifest, not a per-language suite: this repository

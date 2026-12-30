@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.fairbioheaders.Fixtures;
+import org.fairbioheaders.Options;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -62,19 +63,18 @@ class CliTest {
     }
 
     @Test
-    void theSharedEngineFlagOptsInAndPrintsItsBoundary(@TempDir Path dir) {
+    void theSharedEngineFlagIsKeptAndTheEngineIsTheDefault(@TempDir Path dir) {
         byte[] valid = sharedFixture("fasta-lf.fhr.fasta");
         Path good = write(dir, "good.fhr.fasta", valid);
         Result opted = run("verify", "--shared-engine", good.toString());
         assertEquals(0, opted.code(), opted.out());
-        assertTrue(opted.out().contains("verification on the shared engine is ON"), opted.out());
         assertTrue(opted.out().contains("checksum verified; metadata valid"), opted.out());
         assertTrue(opted.out().contains("Z1p/siczUlN/N+lDB5Kg6vFRrztGErgLw9H4MfVfZeU="), opted.out());
         assertFalse(opted.out().contains("[engine]"), opted.out());
 
         Result plain = run("verify", good.toString());
         assertEquals(0, plain.code(), plain.out());
-        assertFalse(plain.out().contains("verification on the shared engine is ON"), plain.out());
+        assertEquals(opted.out(), plain.out(), "the flag changes nothing");
 
         Path bad = write(dir, "bad.fhr.fasta", sharedFixture("mismatch.fhr.fasta"));
         Result mismatch = run("verify", "--shared-engine", bad.toString());
@@ -90,6 +90,16 @@ class CliTest {
 
         Result drafts = run("verify", "--shared-engine", "--experimental-drafts", good.toString());
         assertEquals(0, drafts.code(), drafts.out());
+
+        System.setProperty(Options.SHARED_ENGINE_PROPERTY, "0");
+        try {
+            Result old = run("verify", good.toString());
+            assertEquals(0, old.code(), old.out());
+            assertTrue(old.out().contains("the historical Java reader is selected"), old.out());
+            assertEquals(opted.out(), run("verify", "--shared-engine", good.toString()).out(), "the flag wins");
+        } finally {
+            System.clearProperty(Options.SHARED_ENGINE_PROPERTY);
+        }
 
         Result help = run("--help");
         assertEquals(0, help.code(), help.out());
@@ -178,8 +188,8 @@ class CliTest {
         assertEquals(0, open.code(), open.out());
         assertTrue(open.out().contains("rule V7 draft lane is ON"), open.out());
         assertTrue(open.out().contains("[V7]"), open.out());
-        assertTrue(open.out().contains("commit 86438f21c3a17a58334c97aed4955be1a2393522"), open.out());
-        assertTrue(open.out().contains("sha256 4156353aa6d077fee2d2c69be4e17859b8e4f81bb10824f3c87f6701de196e7a"),
+        assertTrue(open.out().contains("4ddda69cbcbb3920a06ab657173c0198672cd7bf"), open.out());
+        assertTrue(open.out().contains("b62c4e227042e162b43d2c461cfe6c3ece3806636ca88a4cf9b0b2f902fb1fc3"),
             open.out());
         assertTrue(open.out().contains("not a released schema"), open.out());
         assertTrue(open.out().contains("checksum verified; metadata valid"), open.out());
@@ -235,7 +245,7 @@ class CliTest {
         Result r = run("verify", file.toString());
         assertFalse(r.out().chars().anyMatch(c -> c == 0x1B || c == 0x07), r.out());
         assertTrue(r.out().contains("evil\\x1B[2J.fasta"), r.out());
-        assertTrue(r.out().contains("\\x1B]0;x\\x07"), r.out());
+        assertTrue(r.out().contains("\\x1b]0;x\\x07"), r.out()); // the engine's own escapes
     }
 
     @Test

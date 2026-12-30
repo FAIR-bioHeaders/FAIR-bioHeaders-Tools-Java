@@ -24,39 +24,33 @@ the concept DOI is [10.5281/zenodo.24943919](https://doi.org/10.5281/zenodo.2494
 The Maven project version remains `0.1.0-SNAPSHOT`. Acceptance uses the shared
 conformance-vector suite. See
 [docs/STATUS.md](docs/STATUS.md) for exactly what is implemented, the vector
-results, the opt-in shared-engine slice and the open gaps.
+results and the open gaps.
 
-## Shared Rust engine (opt-in)
+## The shared Rust engine
 
-Current development adds an opt-in verification path that runs the shared
-FAIR-bioHeaders Rust engine as a WebAssembly module on the JVM through its
-Chicory host (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.10.0`,
-from FAIR-bioHeaders-Tools release `core-v0.10.0`). It is not a new Java engine,
-adds no JNI or native library, and does not change the default reader.
+Verification runs on the FAIR-bioHeaders Rust engine, the same one the other
+language libraries use. It ships as a WebAssembly module inside
+`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.11.0` and runs on the
+JVM through Chicory: no native library, no JNI, no subprocess.
 
-- **Pinned artifact:** jar SHA-256 `5453df3d4af102dae7aa4e20da3f8820597bd6d6e7fa6f0869be816c7de99c48`,
-  embedded module SHA-256 `7af74084bbeee5947362b21ad72a52b15dd5f3a5776527ebaf596b8473931b45`;
-  engine `0.10.0`, C ABI `0.7`, Wasm interface `0.10`, bundle `fhb-e4069b5663d5922e`,
-  profile `python`, spec commit `72cb46b98160ecc7a7f20ef579a6879d5030c40b`.
-- **Maven Central.** Maven resolves the [engine dependency](https://repo.maven.apache.org/maven2/io/github/fair-bioheaders/fair-bioheaders-core-wasm/0.10.0/)
-  during the build. Run `sh scripts/verify-core-wasm.sh` to check the JAR and POM
-  against the release digests, as CI does. No manual installation is required.
-- **Opt in:** `Options.builder().enableSharedEngine(true)`, system property
-  `-Dorg.fairbioheaders.sharedEngine=1`, environment variable
-  `FAIR_BIOHEADERS_SHARED_ENGINE=1`, or CLI `verify --shared-engine FILE`.
-- **Coverage:** everything the default reader does: FASTA, GFA and GFF3
-  verification, parent links, the FHT draft lane and `FhgmModels`. Draft lanes
-  use the engine's own pinned revisions, which their `V7` warnings name (its FHT
-  draft is one day newer than this library's). A request the engine cannot meet
-  is an `INVALID` result labelled `engine`, never a silent fallback. `verifyFile` streams
-  the decompressed input to the engine, so memory use does not grow with the
-  file, and uses
-  `FhCore.load()`'s precompiled module; it does not use the runtime
-  `new FhCore(module, true)` compilation mode tracked in Tools #338.
-- **Default unchanged:** `Options.defaults()` and `new BioHeaders()` keep the
-  historical Java reader byte-identically (the default-behavior golden is
-  unchanged). Exact shared-engine evidence and limits are in
-  [docs/STATUS.md](docs/STATUS.md).
+- **Contracts.** The engine carries specification v1.0.0 (FHR 3.0, FHP 2.0,
+  FHGFF3 2.0) and every earlier release. Its version, digests and bundle are
+  pinned in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+- **Maven Central.** Maven resolves it during the build.
+  `sh scripts/verify-core-wasm.sh` checks the JAR and POM against the release
+  digests, as CI does.
+- **Memory and speed.** `verifyFile` streams the file, so memory use does not
+  grow with it. The first call in a JVM takes about a second; later ones take a
+  few milliseconds plus about 80 MB/s of file.
+- **Failures.** If the engine itself fails, the result is `INVALID` with an
+  `engine` issue. It never falls back to another reader.
+- **Labels.** A schema violation is `SCHEMA.fhr`, `P1` or `G2`, where the
+  historical reader said `schema`; a header in the wrong container is `R17`,
+  where it said `container`.
+- **The historical Java reader** is still here and will be removed. Select it
+  with `Options.builder().enableSharedEngine(false)`,
+  `-Dorg.fairbioheaders.sharedEngine=0` or `FAIR_BIOHEADERS_SHARED_ENGINE=0`. It
+  knows no contract after specification v0.6.0.
 
 A FAIR-bioHeaders header is a block of YAML lines at the top of the file
 (`;~` lines in FASTA, `#~` in GFA and GFF3), validated against a JSON Schema
@@ -147,10 +141,9 @@ serialization × version statement, including the named holes;
 
 ## Requirements
 
-Java 17 or later. The historical reader depends on networknt
-json-schema-validator, SnakeYAML (parser only) and Jackson; the opt-in shared
-engine also resolves `fair-bioheaders-core-wasm` 0.10.0 with Chicory 1.7.5 and
-ASM 9.9.1 (exact versions, licenses and provenance:
+Java 17 or later. The engine is `fair-bioheaders-core-wasm` 0.11.0, with Chicory
+1.7.5 and ASM 9.9.1; Jackson reads its reports. The historical reader also needs
+networknt json-schema-validator and SnakeYAML (parser only) (exact versions, licenses and provenance:
 [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)).
 
 ## Build and test
@@ -227,11 +220,11 @@ in [AGENTS.md](AGENTS.md) names the internals.
 
 | Surface | Signature | Result |
 | --- | --- | --- |
-| `BioHeaders()` / `BioHeaders(Options)` / `BioHeaders(SchemaBundle)` | constructors | default = released contracts only, historical reader and environment-independent; `Options` carries the draft and shared-engine opt-ins |
+| `BioHeaders()` / `BioHeaders(Options)` / `BioHeaders(SchemaBundle)` | constructors | default = released contracts on the shared engine; `Options` carries the draft opt-in |
 | `verifyFile(Path)` | reads, checksums, selects and validates | `VerifyResult`; throws `IOException` when the file cannot be read |
 | `verifyFile(Path, ParentLinks.ParentSource)` | as above, with parent bytes for FHT draft rule C3 | `VerifyResult` with `parentLinkVerdicts()` |
 | `verify(byte[], Kind)` / `verify(byte[], Kind, ParentSource)` | in-memory bytes; `Kind` is `FASTA`, `GFA` or `GFF3` (or use `kindFor(String)` from a file name) | `VerifyResult` |
-| `Options.builder().enableSharedEngine(true)` | opt in to the shared Rust engine (`-Dorg.fairbioheaders.sharedEngine=1`, `FAIR_BIOHEADERS_SHARED_ENGINE=1`, CLI `--shared-engine`) | issue labels and wording are the engine's own; default remains the historical reader |
+| `Options.builder().enableSharedEngine(false)` | the historical Java reader (`-Dorg.fairbioheaders.sharedEngine=0`, `FAIR_BIOHEADERS_SHARED_ENGINE=0`) | no contract after v0.6.0; will be removed |
 | `readableTypes()` / `declaredDraftTypes()` / `options()` | registry views | which header types this build can select, and which drafts are declared (declared ≠ supported) |
 | `VerifyResult.isValid()` / `.status()` | quick verdict | `true` only for checksum match plus contract validity; `status()` is `VALID`, `INVALID` or `UNSUPPORTED_VERSION` |
 | `statedChecksum()` / `computedChecksum()` | base64 SHA-512/256 strings, exact comparison | null `stated` when the file carries no checksum line |
@@ -253,7 +246,6 @@ transport).
 ```java
 import java.nio.file.Path;
 import org.fairbioheaders.BioHeaders;
-import org.fairbioheaders.Options;
 import org.fairbioheaders.VerifyResult;
 
 VerifyResult result = new BioHeaders().verifyFile(Path.of("genome.fhr.fasta"));
@@ -264,11 +256,6 @@ if (result.isValid()) {
 for (var issue : result.issues()) {
     System.out.println(issue);                       // rule-labelled errors/warnings
 }
-
-// Opt in to verification on the shared Rust engine:
-VerifyResult shared = new BioHeaders(
-    Options.builder().enableSharedEngine(true).build())
-    .verifyFile(Path.of("genome.fhr.fasta"));
 ```
 
 The CLI workflow (`package`, `install`, exit codes, draft flags) is above in

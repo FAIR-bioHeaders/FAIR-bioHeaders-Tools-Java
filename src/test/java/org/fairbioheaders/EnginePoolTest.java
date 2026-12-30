@@ -111,7 +111,7 @@ class EnginePoolTest {
     void oneReaderGivesEveryThreadItsOwnFilesVerdict() throws Exception {
         List<byte[]> files = new ArrayList<>();
         List<String> want = new ArrayList<>();
-        BioHeaders historical = new BioHeaders(Options.defaults());
+        BioHeaders historical = new BioHeaders(Options.builder().enableSharedEngine(false).build());
         for (int i = 0; i < 24; i++) {
             byte[] file = Fixtures.fhrFasta(">seq" + i + "\n" + "ACGT".repeat(i * 500 + 1) + "\n");
             if (i % 3 == 0) {

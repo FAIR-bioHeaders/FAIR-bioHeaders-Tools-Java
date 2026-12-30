@@ -124,9 +124,9 @@ public final class Main {
         Options options = draftFlag || !draftNames.isEmpty() || sharedEngineFlag
             ? builder.build() : Options.fromEnvironment();
         BioHeaders verifier = new BioHeaders(options);
-        if (options.sharedEngineEnabled()) {
-            out.println("note: verification on the shared engine is ON (pinned core-wasm 0.10.0"
-                + " through Chicory); the default historical reader remains unchanged.");
+        if (!options.sharedEngineEnabled()) {
+            out.println("note: the historical Java reader is selected; it knows no contract after"
+                + " specification v0.6.0 and will be removed.");
         }
         for (String name : options.draftSelection()) {
             if (!verifier.declaredDraftTypes().contains(name)) {
@@ -152,6 +152,10 @@ public final class Main {
             VerifyResult result;
             try {
                 result = verifier.verifyFile(Path.of(name), source);
+            } catch (IllegalStateException e) {
+                allValid = false; // the engine failed on a parent: no verdict on any file
+                print(out, name + ": cannot verify file: " + e.getMessage());
+                continue;
             } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
                 allValid = false;
                 print(out, name + ": cannot read file: " + e.getMessage());
@@ -328,12 +332,9 @@ public final class Main {
                                        opt-in is available through
                                        -Dorg.fairbioheaders.experimental.drafts=1 or
                                        FAIR_BIOHEADERS_EXPERIMENTAL_DRAFTS=1.
-              --shared-engine          opt in to verification on the shared Rust engine
-                                       through Chicory (pinned
-                                       fair-bioheaders-core-wasm 0.10.0). The default
-                                       historical Java reader is unchanged. Draft lanes use
-                                       the engine's own pinned revisions, named in their V7
-                                       warnings.
+              --shared-engine          verify on the shared Rust engine. This is the default;
+                                       the flag is kept so that existing commands work, and
+                                       wins over -Dorg.fairbioheaders.sharedEngine=0.
               --draft TYPE             opt in to one named draft only (repeatable), e.g.
                                        --draft FHT; implies --experimental-drafts
               --parent FILE            offer a candidate parent file (repeatable). A

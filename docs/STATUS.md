@@ -855,6 +855,22 @@ appended sequence line with exit 1 and R3. Reader policy matched 64 cases
 and 254 current carriers, with 65 unsupported JSON-LD/microdata cases not run.
 The default reader and the Java client's local snapshot version are unchanged.
 
+## The shared engine is the default reader
+
+`new BioHeaders()`, `Options.defaults()`, `FhgmModels`, `ParentLinks.checksumOf`
+and the command line run on the engine, `core-v0.11.0`. The setting that turned
+it on now also turns it off, and only for `0`, `false`, `no` or `off`.
+
+- Specification v1.0.0: all 409 file vectors pass (`FileVectorTest`). The
+  historical reader answers `UNSUPPORTED_VERSION` for these contracts.
+- Specification v0.6.0: all 228 file vectors pass on both readers with the same
+  verdicts.
+- An R14 link error in a v1.0.0 record is a contract violation, so its label is
+  `SCHEMA.fhr`, `P1` or `G2`; earlier contracts keep the `R14` warning.
+- `BioHeaders.readableTypes()` still lists the historical registry: it does not
+  name FHT, which the engine reads (FHT 1.0). It is corrected when the
+  historical reader is removed.
+
 ## Shared engine: engine reuse (2026-12-29)
 
 `EnginePool` keeps up to 4 idle engines for each set of options. An engine is

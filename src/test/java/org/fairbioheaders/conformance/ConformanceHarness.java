@@ -56,7 +56,7 @@ public final class ConformanceHarness {
         this(new BioHeaders());
     }
 
-    /** The suite run by {@code verifier}, for example one opted in to the shared engine. */
+    /** The suite run by {@code verifier}, for example the historical reader. */
     public ConformanceHarness(BioHeaders verifier) {
         this.verifier = verifier;
         this.specDir = locateSpec();
@@ -226,7 +226,8 @@ public final class ConformanceHarness {
     /**
      * The issue labels that count as evidence that a vector failed for the rule the manifest names.
      * Most rules are checked by name. The rules a released contract enforces (P1, P2, G2, G3, R15,
-     * and the selection rules V1-V3, V5 and V6, whose failure shows as the record not satisfying
+     * the R14 link pattern of the v1.0.0 contracts,
+     * and the selection rules V1-V3, V5, V6 and V8, whose failure shows as the record not satisfying
      * the contract it selected) surface as {@code schema} errors from the validator, so a schema
      * error is their evidence (see {@link #label} for the shared engine's names); a GFF3 header citing another type is refused as the wrong
      * container before any validation (G3). R1 and R4 define which bytes are hashed and how the digest is
@@ -239,7 +240,7 @@ public final class ConformanceHarness {
         return switch (rule) {
             case "G3" -> Set.of("G3", "schema", "container");
             case "R17" -> Set.of("R17", "container");
-            case "P1", "P2", "G2", "R15", "V1", "V2", "V3", "V5", "V6" -> Set.of(rule, "schema");
+            case "P1", "P2", "G2", "R15", "V1", "V2", "V3", "V5", "V6", "V8", "R14" -> Set.of(rule, "schema");
             case "R1" -> Set.of("R1", "R3");
             case "R4" -> Set.of("R4", "R3", "R5");
             case "G1" -> Set.of("G1", "R10");

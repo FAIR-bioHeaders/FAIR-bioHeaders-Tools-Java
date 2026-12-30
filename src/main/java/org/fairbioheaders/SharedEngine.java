@@ -25,7 +25,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Opt-in adapter that verifies FASTA, GFA and GFF3 on the shared Rust engine through its
+ * The default reader: an adapter that verifies FASTA, GFA and GFF3 on the shared Rust engine through its
  * WebAssembly JVM host (Chicory). This class does not implement header rules: it passes the
  * exact decompressed input bytes to the engine, whole or as a stream, and maps the returned
  * report into the historical {@link VerifyResult}/{@link Issue} API.
@@ -34,26 +34,25 @@ import tools.jackson.databind.json.JsonMapper;
  * streamed parent at a time. The FHT and FHGM draft lanes use the engine's own pinned revisions
  * ({@link #DRAFTS}); any other draft is a structured error, never a silent fallback to the
  * historical reader.
- * The default path in {@link BioHeaders} remains unchanged.
  */
 final class SharedEngine {
 
     /** The exact artifact whose jar and embedded module are pinned by the acceptance tests. */
-    static final String ARTIFACT = "io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.10.0";
+    static final String ARTIFACT = "io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.11.0";
     static final String JAR_SHA256 =
-        "5453df3d4af102dae7aa4e20da3f8820597bd6d6e7fa6f0869be816c7de99c48";
+        "fa652a7f3a6aee7bd9eaf29024c863f2589414ad5d948d65bf10d4a2dc10ffe1";
     static final String MODULE_SHA256 =
-        "7af74084bbeee5947362b21ad72a52b15dd5f3a5776527ebaf596b8473931b45";
-    static final String ENGINE_VERSION = "0.10.0";
-    static final String ABI_VERSION = "0.7";
-    static final String WASM_INTERFACE = "0.10";
-    static final String BUNDLE_ID = "fhb-e4069b5663d5922e";
+        "68711fcf9f61291bca524fa79c958c2f3ef1b2e4330aed465162c1389872542a";
+    static final String ENGINE_VERSION = "0.11.0";
+    static final String ABI_VERSION = "0.8";
+    static final String WASM_INTERFACE = "0.12";
+    static final String BUNDLE_ID = "fhb-b92850d5ef8a2003";
     static final String BUNDLE_MANIFEST_SHA256 =
-        "e4069b5663d5922eb8e4cbe76bff09300fd4cd9a8390776ff36e61d49d14724b";
-    static final String SPEC_COMMIT = "72cb46b98160ecc7a7f20ef579a6879d5030c40b";
-    static final String PROFILE_ID = "python";
+        "b92850d5ef8a20035f34f4ae2ebcfcf1db6fc158a4c480e9a18fcca36885d118";
+    static final String SPEC_COMMIT = "fde0e6d01aa6ff564f33e1c07f84d587a2950af9";
+    static final String PROFILE_ID = "family-1";
     static final String PROFILE_SHA256 =
-        "19ccc185793fec3b76917253d1d8ab8f250976866c1562d0384ba20df1e9b260";
+        "defb9a9f7ca42ac4744c81d985962459567c4cf2a90df25f896bd1bf994822b9";
 
     /**
      * The drafts the engine carries. FHGM is at the revision {@code schemas/bundled.json} pins. FHT
@@ -212,7 +211,7 @@ final class SharedEngine {
      * @throws UncheckedIOException when a path-backed parent cannot be read
      * @throws IllegalStateException when the engine itself failed, which says nothing of the file
      */
-    private static String parentChecksum(ParentLinks.Parent parent) {
+    static String parentChecksum(ParentLinks.Parent parent) {
         Options released = Options.defaults();
         VerifyResult result;
         if (parent.file() == null) {
@@ -361,8 +360,7 @@ final class SharedEngine {
         for (String draft : options.draftSelection()) {
             if (!DRAFTS.contains(draft)) {
                 return invalid("engine", "the shared-engine path has no " + draft + " draft lane"
-                    + " (it has " + String.join(" and ", DRAFTS) + "); use the default historical"
-                    + " reader");
+                    + " (it has " + String.join(" and ", DRAFTS) + ")");
             }
         }
         return null;

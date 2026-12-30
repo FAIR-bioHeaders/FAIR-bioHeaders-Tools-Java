@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 class SharedEngineFhgmTest {
 
     private static final FhgmModels HISTORICAL =
-        FhgmModels.open(Options.builder().enableDraft("FHGM").build());
+        FhgmModels.open(Options.builder().enableDraft("FHGM").enableSharedEngine(false).build());
     private static final FhgmModels ENGINE =
         FhgmModels.open(Options.builder().enableDraft("FHGM").enableSharedEngine(true).build());
 

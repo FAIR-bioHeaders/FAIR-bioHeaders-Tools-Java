@@ -104,7 +104,7 @@ public final class ParentLinks {
      * contract problem for the schema to report, not a failed link check.
      */
     public static List<Verdict> check(JsonNode metadata, ParentSource source) {
-        return check(metadata, source, ParentLinks::checksum);
+        return check(metadata, source, ParentLinks::checksumOf);
     }
 
     /** {@link #check(JsonNode, ParentSource)} with the reader that hashes a parent file. */
@@ -201,12 +201,14 @@ public final class ParentLinks {
      *
      * @throws IllegalArgumentException when the parent is not a readable headed file
      * @throws UncheckedIOException when a path-backed parent cannot be read
+     * @throws IllegalStateException when the engine itself failed, which says nothing of the file
      */
     public static String checksumOf(Parent parent) {
-        return checksum(parent);
+        return SharedEngine.parentChecksum(parent);
     }
 
-    private static String checksum(Parent parent) {
+    /** {@link #checksumOf} by the historical Java reader. */
+    static String historicalChecksum(Parent parent) {
         try {
             if (parent.file() == null) {
                 return HeaderScan.of(parent.kind(), parent.data()).computedChecksum();

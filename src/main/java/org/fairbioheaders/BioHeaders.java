@@ -248,7 +248,7 @@ public final class BioHeaders {
             issues.addAll(SchemaBundle.validate(bundle.contract(type, release), metadata));
             UriSchemes.collect(types.def(type), metadata, issues);
             if (parents != null) {
-                verdicts = ParentLinks.check(metadata, parents);
+                verdicts = ParentLinks.check(metadata, parents, ParentLinks::historicalChecksum);
                 issues.addAll(ParentLinks.issues(verdicts));
             }
         } catch (ScanException e) {
