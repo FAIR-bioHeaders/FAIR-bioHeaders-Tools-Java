@@ -89,6 +89,18 @@ class EnginePoolTest {
     }
 
     @Test
+    void aBrokenIdleEngineFailsOneCallAndIsDropped() {
+        byte[] file = Fixtures.fhrFasta(">seq1\nACGT\n");
+        use(true).close(); // the idle engine's handle is no longer valid
+        assertEquals(1, EnginePool.idle(""));
+        VerifyResult broken = ENGINE.verify(file, Kind.FASTA);
+        assertTrue(broken.hasRule("engine"), broken.errors().toString());
+        assertEquals(0, EnginePool.idle(""));
+        assertTrue(ENGINE.verify(file, Kind.FASTA).isValid());
+        assertEquals(1, EnginePool.idle(""));
+    }
+
+    @Test
     void anEngineThatGrewIsNotKept() {
         byte[] file = Fixtures.fhrFasta(">seq1\n" + "ACGT".repeat(12 << 20) + "\n");
         assertTrue(ENGINE.verify(file, Kind.FASTA).isValid());

@@ -133,6 +133,24 @@ class SharedEngineFhgmTest {
     }
 
     @Test
+    void modelChecksReuseOneEngineAndDropABrokenOne() {
+        EnginePool.clear();
+        assertEquals(FhgmModels.State.PASS, ENGINE.check(PRIOR, List.of(PRIOR)).state());
+        assertEquals(1, EnginePool.idle(""));
+        VerifyResult carrier = new BioHeaders().verify(PRIOR, Kind.GFF3);
+        try (EnginePool.Lease lease = EnginePool.borrow("")) {
+            lease.engine().close(); // the handle is no longer valid
+            lease.keep();
+        }
+        assertEquals(1, EnginePool.idle(""));
+        FhgmModels.Report broken =
+            SharedEngine.models(PRIOR, List.of(), "x-fhgm-models", carrier, List.of());
+        assertEquals("engine", broken.issues().get(0).rule());
+        assertEquals(0, EnginePool.idle(""));
+        assertEquals(FhgmModels.State.PASS, ENGINE.check(PRIOR, List.of(PRIOR)).state());
+    }
+
+    @Test
     void aNullPredecessorIsACallerErrorOnBoth() {
         for (FhgmModels models : List.of(HISTORICAL, ENGINE)) {
             assertThrows(NullPointerException.class, () -> models.check(PRIOR, null));

@@ -273,11 +273,11 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   `sh scripts/verify-core-wasm.sh` first in fresh environments/CI.
 - Draft evidence is a separate tagged test group: `./mvnw test
   -DexcludedGroups=draft -Dfh.spec.dir=<spec>` is released-contract acceptance
-  (guard floor 628, measured 628 on 2026-12-29: 228 vectors on each reader plus shared-engine,
+  (guard floor 629, measured 629 on 2026-12-29: 228 vectors on each reader plus shared-engine,
   CLI/options and historical tests; measured 374 on 2026-12-18), and `./mvnw test -Dgroups=draft
   -Dfh.fht.dir=<FHT-Specification>/conformance
   -Dfh.fhgm.dir=<FHGM-Specification>/development/conformance` is rule V7 evidence
-  (guard floor 449, measured 449 on 2026-12-29: 144 FHT and FHGM vectors on the shared engine, and
+  (guard floor 450, measured 450 on 2026-12-29: 144 FHT and FHGM vectors on the shared engine, and
   the 298 of 2026-11-19: the re-pin plus its two review rounds — 82 FHT vectors,
   82 lane-off controls, 62 FHGM vectors, 16 round-one verdict-precision tests, 16 carrier-citation cells,
   17 second-round review cases, 1 text-scope derivation test, 2 ledgers — and 10 FHT ECMA-whitespace

@@ -16,10 +16,10 @@ import io.github.fairbioheaders.core.FhEngine;
 
 /**
  * Idle shared engines, kept for the next call: making one takes about 100 ms, a small file on one
- * already made about 4 ms.
+ * already made a few.
  *
  * <p>An engine is not thread-safe, so each is lent to one caller at a time. Only one whose call
- * ended normally ({@link Lease#keep}) comes back: after any exception it is discarded, so no call
+ * ended normally ({@link Lease#keep}) comes back: after any exception or {@code engine} issue it is discarded, so no call
  * runs on an engine another call may have broken. The garbage collector may take idle engines.
  */
 final class EnginePool {

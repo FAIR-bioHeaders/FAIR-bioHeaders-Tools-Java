@@ -132,7 +132,9 @@ final class SharedEngine {
             throws X {
         try (EnginePool.Lease lease = EnginePool.borrow(engineOptions(options))) {
             VerifyResult result = mapReport(operation.report(lease.engine()));
-            lease.keep();
+            if (!result.hasRule("engine")) {
+                lease.keep();
+            }
             return result;
         } catch (FhException e) {
             return failure(e);
@@ -251,7 +253,9 @@ final class SharedEngine {
         FhgmModels.Report report;
         try (EnginePool.Lease lease = EnginePool.borrow("")) {
             report = models(lease.engine(), data, priors, modelsKey, carrier, warnings);
-            lease.keep();
+            if (report.issues().stream().noneMatch(issue -> issue.rule().equals("engine"))) {
+                lease.keep();
+            }
         } catch (FhException e) {
             report = rejected(carrier, failure(e).issues(), warnings);
         } catch (RuntimeException e) {
