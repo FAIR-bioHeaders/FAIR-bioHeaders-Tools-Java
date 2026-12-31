@@ -121,7 +121,7 @@ class SharedEngineTest {
             byte[] wasmBytes = wasm.readAllBytes();
             assertEquals(5_676_991, wasmBytes.length, "pinned embedded wasm size");
             assertEquals(SharedEngine.MODULE_SHA256, sha256(wasmBytes),
-                "embedded wasm digest differs from the pinned core-v0.10.0-SNAPSHOT module");
+                "embedded wasm digest differs from the pinned core-v0.11.0 module");
             assertEquals(SharedEngine.MODULE_SHA256,
                 new String(wasmSha.readAllBytes(), StandardCharsets.UTF_8).trim(),
                 "the jar's recorded module digest differs from the pinned digest");

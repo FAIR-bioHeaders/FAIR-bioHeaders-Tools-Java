@@ -137,24 +137,12 @@ contract; this repository has no released contract version of its own and
 releases, fixed schema aliases or existing file-bound headers.
 
 Check the adoption decision and released support before implementing a
-proposal; an issue or PR's existence does not establish adoption. The family has
-published FHT 1.0 in specification v0.7.0 and native FHGM 0.1 in v0.8.0. FHGM
-remains a model contract, not a header type. This Java build retains its earlier
-reviewed V7 draft pins and does not implement either newly published form; no
-consumer support or pin change follows automatically from publication. The pinned
-FHT draft's required `schemaVersion: "1.0"` is not a claim that this build selects
-the released contract. This repository registers **two**
-drafts as pinned rows of `schemas/bundled.json`, both readable only through the
-explicit V7 opt-in and both warned on for every record read that way: `FHT` (the
-commit and SHA-256 of FHT-Specification's `fht.json`, a file-bound header) and
-`FHGM` (an `embedded-records` draft: two pinned files — the record contract and the
-transport overlay — plus the extension key `x-fhgm-models` and the carrier type
-FHGFF3, applied by `FhgmModels`). A records row that does not name all four
-transport fields is refused at registry load. Neither registration is support. Registration is not adoption, support or release: with
-the gate closed a draft citation is still rule V5 material, and the FHT vectors are
-counted in their own labelled job, never inside the 291. Adding a draft row, or
-widening what one does, is a deliberate change with its own review, pinned commit
-and SHA-256, and a stated reason.
+proposal; an issue or PR's existence does not establish adoption. FHT 1.0 is
+released (specification v0.7.0) and this library reads it. FHGM 0.1 (v0.8.0) is a
+model contract, not a header type. The FHT development schema and the FHGM draft
+records are readable only through the explicit V7 opt-in, and every record read that
+way is warned on. That is not support, and draft vectors are counted in their own
+job, never with the released ones.
 
 ## Technical constraints of this tree
 
@@ -270,7 +258,7 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   `sh scripts/verify-core-wasm.sh` first in fresh environments/CI.
 - Draft evidence is a separate tagged test group: `./mvnw test
   -DexcludedGroups=draft -Dfh.spec.dir=<spec>` is released-contract acceptance
-  (guard floor 629, measured 629 on 2026-12-29: 228 vectors on each reader plus shared-engine,
+  (guard floor 633, measured 633 on 2026-12-31: 228 vectors on each reader plus shared-engine,
   CLI/options and historical tests; measured 374 on 2026-12-18), and `./mvnw test -Dgroups=draft
   -Dfh.fht.dir=<FHT-Specification>/conformance
   -Dfh.fhgm.dir=<FHGM-Specification>/development/conformance` is rule V7 evidence

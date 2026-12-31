@@ -186,14 +186,14 @@ counts — verified 2026-11-14.)
 | `jsonld` | 37 | 0 | — | not implemented |
 | **total** | **291** | **228** | **228** | 0 |
 
-The released-contract job totals **629 test executions** (228 shared vectors on
-each of the two readers + 173 unit/integration/CLI JUnit tests), **0 failures,
-0 skipped** as measured on 2026-12-29 with JDK 21.0 and the specification pinned at tag `v0.6.0`
+The released-contract job totals **633 test executions** (228 shared vectors on
+each of the two readers + 177 unit/integration/CLI JUnit tests), **0 failures,
+0 skipped** as measured on 2026-12-31 with JDK 21.0 and the specification pinned at tag `v0.6.0`
 (manifest SHA-256 `cdbb79b1fbfda52b27a9f54b73d3bae1efb662efcbb4c41ba02b9e3be40a51e1`);
 earlier receipts recorded 318 (2026-11-16), 351 (2026-11-18), 352
 (2026-11-19) and 374 (2026-12-18). `ReportBoundConsistencyTest` checks that the documented guard
 floors match the `# guard-bound:`-marked `assert-reports.sh` invocations in
-`build.yml` (629 released, 450 draft), and that the documented split and total
+`build.yml` (633 released, 450 draft), and that the documented split and total
 agree with the bounds row. These are text-consistency checks, not comparisons
 with live report totals. (JDK 17.0.21.1 and 27.0.1.1 locally, Temurin 17 and
 21 in CI on ubuntu-latest and macos-latest). The draft job adds **450** (144 FHT and
@@ -201,8 +201,8 @@ FHGM vectors on the shared engine, 82 FHT
 draft vectors, 82 lane-off controls, 62 FHGM draft vectors, 10 FHGM rule tests,
 16 FHGM verdict-precision tests, 16 FHGM carrier-citation cells, 18
 second-round review cases, 2 ledgers, and 10 FHT ECMA-whitespace cases from
-`#16`) for **1079 measured in total on the pinned baseline** (629 + 450), on JDK
-21.0 on 2026-12-29; the 2026-12-18 total was 672, on JDK 17.0.21.1, and the
+`#16`) for **1083 measured in total on the pinned baseline** (633 + 450), on JDK
+21.0 on 2026-12-31; the 2026-12-18 total was 672, on JDK 17.0.21.1, and the
 2026-11-19 total 650. **Baseline matters when quoting these numbers**: the same tree run
 against FAIR-bioHeaders-Specification's live `main` instead of the pinned `v0.6.0`
 tag measured 607 tests with 7 failures in November 2026 (five shared-suite additions plus two
@@ -861,6 +861,8 @@ The default reader and the Java client's local snapshot version are unchanged.
 and the command line run on the engine, `core-v0.11.0`. The setting that turned
 it on now also turns it off, and only for `0`, `false`, `no` or `off`.
 
+- FHT 1.0 files are now read; the historical reader refused them. Some valid
+  files also gain a `V8` warning.
 - Specification v1.0.0: all 409 file vectors pass (`FileVectorTest`). The
   historical reader answers `UNSUPPORTED_VERSION` for these contracts.
 - Specification v0.6.0: all 228 file vectors pass on both readers with the same

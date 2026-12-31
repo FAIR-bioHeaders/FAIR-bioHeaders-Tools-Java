@@ -11,7 +11,8 @@ Central artifact or new release yet.
 
 Java library and CLI for **reading, checksum-verifying and schema-validating**
 FAIR-bioHeaders metadata headers in data files: FHR headers in reference-genome
-FASTA/GFA, FHP headers in protein FASTA, and FHGFF3 headers in GFF3. It is the
+FASTA/GFA, FHP headers in protein FASTA, FHT headers in transcriptome FASTA, and
+FHGFF3 headers in GFF3. It is the
 Java member of the per-language library family; the normative definitions live
 in [FAIR-bioHeaders-Specification](https://github.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification)
 and the reference implementation — with header writing, conversion, stripping
@@ -34,16 +35,22 @@ language libraries use. It ships as a WebAssembly module inside
 JVM through Chicory: no native library, no JNI, no subprocess.
 
 - **Contracts.** The engine carries specification v1.0.0 (FHR 3.0, FHP 2.0,
-  FHGFF3 2.0) and every earlier release. Its version, digests and bundle are
-  pinned in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
+  FHGFF3 2.0, FHT 1.0) and every earlier release. The historical reader refused
+  FHT 1.0. Some valid files now also carry a `V8` warning. The engine's version,
+  digests and bundle are pinned in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 - **Maven Central.** Maven resolves it during the build.
   `sh scripts/verify-core-wasm.sh` checks the JAR and POM against the release
   digests, as CI does.
 - **Memory and speed.** `verifyFile` streams the file, so memory use does not
   grow with it. The first call in a JVM takes about a second; later ones take a
-  few milliseconds plus about 80 MB/s of file.
+  few milliseconds plus about 80 MB/s of file, several times slower than the
+  historical reader on large files. Each call in progress holds an engine of 6 MiB
+  or more. At most one runs per processor (at least 4) and per 16 MiB of heap;
+  other calls wait.
 - **Failures.** If the engine itself fails, the result is `INVALID` with an
-  `engine` issue. It never falls back to another reader.
+  `engine` issue. It never falls back to another reader. If it fails on a parent
+  file, the call throws `IllegalStateException`. If its jar is missing, the call
+  throws `NoClassDefFoundError`, as for any other dependency.
 - **Labels.** A schema violation is `SCHEMA.fhr`, `P1` or `G2`, where the
   historical reader said `schema`; a header in the wrong container is `R17`,
   where it said `container`.
@@ -57,87 +64,35 @@ A FAIR-bioHeaders header is a block of YAML lines at the top of the file
 (draft/2020-12) and covered by a **SHA-512/256** checksum of the file's exact
 bytes.
 
-| Header | File | Schema URL (contracts bundled from spec v0.6.0) | `schemaVersion` |
+| Header | File | Schema URL (specification v1.0.0) | `schemaVersion` |
 | --- | --- | --- | --- |
-| FHR | reference genome FASTA or GFA | `https://w3id.org/fair-bioheaders/fhr/v0.6.0` | `'2.1'` |
-| FHP | protein FASTA | `https://w3id.org/fair-bioheaders/fhp/v0.6.0` | `'1.2'` |
-| FHGFF3 | GFF3 annotation | `https://w3id.org/fair-bioheaders/fhgff3/v0.6.0` | `'1.2'` |
+| FHR | reference genome FASTA or GFA | `https://w3id.org/fair-bioheaders/fhr/v1.0.0` | `'3.0'` |
+| FHP | protein FASTA | `https://w3id.org/fair-bioheaders/fhp/v1.0.0` | `'2.0'` |
+| FHGFF3 | GFF3 annotation | `https://w3id.org/fair-bioheaders/fhgff3/v1.0.0` | `'2.0'` |
+| FHT | transcriptome FASTA | `https://w3id.org/fair-bioheaders/fht/v1.0.0` | `'1.0'` |
 
-The specification has released further versions since (through **v0.8.0**,
-published 2026-11-20; see its `schemas/versions.json` — FHR 2.1, FHP 1.2 and
-FHGFF3 1.2 are unchanged across v0.6.0 → v0.8.0). This build bundles the
-**v0.6.0** copies, frozen by digest and verified on every build; promoting this
-consumer's pins to a newer release is a separate deliberate dated change, not
-implied by the specification's release train.
+A file is validated against the release its `schema` value cites.
 
-**Draft state, stated as of 2026-11-20.** FHT was **released as contract 1.0**
-in specification **v0.7.0** (`w3id.org/fair-bioheaders/fht/v0.7.0` → the tag's
-`fht.json`, and `FHT: "1.0"` now has a row in the shared registry), and FHGM
-0.1 is published in specification **v0.8.0** as a **native model contract**
-under `model-contracts/fhgm/0.1/` — deliberately *not* a header type, so it has
-no file-bound `schemaVersion` and no header-registry row. This library has not
-yet been promoted to either released form: it still registers **FHT** and
-**FHGM** as commit-pinned drafts readable only through an explicit opt-in, and
-until a deliberate pin-upgrade lands here, released-contract support for FHT is
-**not claimed** even though the family has released one. With the opt-in closed
-— the default — a draft URL in a `schema` field is rule V5 material (read as
-FHR, near-miss warning), byte-identically to before the rows existed. The
-FHT/FHGM w3id aliases for the model contract did not resolve on a live probe of
-2026-11-20; the raw tag paths do, and alias registration stays an external
-action tracked on the specification repository.
+## Drafts
 
-The opt-in, from Java and from the CLI:
+Two unreleased drafts can be read by asking for them; every record read that way
+carries a `V7` warning naming the draft's commit and SHA-256. This is not support.
 
 ```java
-new BioHeaders(Options.builder().enableDraftContracts(true).build());
-```
-```bash
-java -jar target/fair-bioheaders-java-0.1.0-SNAPSHOT.jar verify --experimental-drafts transcripts.fht.fasta
-# or: -Dorg.fairbioheaders.experimental.drafts=1, FAIR_BIOHEADERS_EXPERIMENTAL_DRAFTS=1
-```
+new BioHeaders(Options.builder().enableDraft("FHT").build());   // the FHT development schema
 
-A record read that way is validated against FHT-Specification's pinned
-`fht.json` bytes (commit and SHA-256 in `schemas/bundled.json`, re-digest-checked
-on every build) and carries a `V7` warning naming them, because a draft result is
-not a released-contract result. Naming one lane is possible without opening the
-other: `Options.builder().enableDraft("FHT")` (CLI: `--draft FHT`).
-
-`FHGM` is registered the same way, as a draft of **records rather than a header**:
-its records ride inside an FHGFF3 header under the `x-fhgm-models` extension key,
-so the file stays routed by its own released FHGFF3 citation and the lane selects
-only the contract and the validator applied to the records.
-
-```java
 FhgmModels models = FhgmModels.open(Options.builder().enableDraft("FHGM").build());
 FhgmModels.Report report = models.check(gff3Bytes, List.of(priorSnapshotBytes));
 ```
+```bash
+java -jar target/fair-bioheaders-java-0.1.0-SNAPSHOT.jar verify --draft FHT transcripts.fht.fasta
+# all of them: --experimental-drafts, -Dorg.fairbioheaders.experimental.drafts=1
+# or FAIR_BIOHEADERS_EXPERIMENTAL_DRAFTS=1
+```
 
-`FhgmModels` runs the draft's model-level rules - transport overlay (K1), record
-shape (K2), NFC-normalised `modelId` uniqueness (K3), `featureId` resolution to exactly one local
-**root** gene row (K4: `gene` or `SO:0000704` with no `Parent`; a non-empty `Parent` is nested and
-an empty `Parent=` cannot establish root, so neither passes), reference agreement with the file's
-genome link (K5), and
-revision-pointer resolution against the history you supply (K6) - against two
-pinned contract files, and it refuses any carrier whose released FHGFF3 schema or
-checksum fails first (the suite's boundary B1). A model-layer `pass` carries the
-FHGM-Specification#29 widened meaning — named in [docs/CAPABILITY-MATRIX.md](docs/CAPABILITY-MATRIX.md),
-and the K4/abstention semantics remain an open upstream question (`FHGM#22`/`#27`/`#28`), so a
-`pass` is participation in the draft's current reading, not a settled verdict.
-It is not support, not a release,
-and not a feature-line validator: `gff3-validator` remains that. With the lane
-closed, `FhgmModels` will not construct at all.
-
-Contract `pattern`s are evaluated under the family's normative ECMA-262 floor
-(`FAIR-bioHeaders-Specification#264`, `docs/REGEX-DIALECT.md`): `java.util.regex`'s ASCII-only
-`\s` and its `$`-before-trailing-LF reading are translated, so a DOI or identifier padded with
-U+00A0, U+202F or U+FEFF is INVALID here exactly as the reference engine reports it, while U+0085
-stays legal because ECMA-262 says so (`EcmaRegularExpressionFactory`,
-`FhtDraftWhitespaceEcmaTest`).
-
-[docs/CAPABILITY-MATRIX.md](docs/CAPABILITY-MATRIX.md) is the type × operation ×
-serialization × version statement, including the named holes;
-[docs/STATUS.md](docs/STATUS.md) has the vector counts and
-[docs/NATIVE-ACCEPTANCE.md](docs/NATIVE-ACCEPTANCE.md) the commands and guards.
+`FhgmModels` checks the gene-model records an FHGFF3 header carries under
+`x-fhgm-models`. [docs/CAPABILITY-MATRIX.md](docs/CAPABILITY-MATRIX.md) says what is
+covered, here and for the released types.
 
 ## Requirements
 
@@ -163,8 +118,8 @@ sh scripts/verify-core-wasm.sh  # verify the Central JAR and POM against the rel
 
 The shared-engine tests exercise the pinned installed artifact, valid and
 invalid FASTA fixtures, gzip transport, files longer than one chunk, structured rejections,
-byte preservation and engine-handle cleanup. The default-reader golden is
-unchanged.
+byte preservation and engine-handle cleanup. The golden of the historical
+reader is unchanged.
 
 The shared-vector tests locate the specification checkout via `-Dfh.spec.dir`,
 the `FH_SPEC_DIR` environment variable, or a sibling directory; with none of

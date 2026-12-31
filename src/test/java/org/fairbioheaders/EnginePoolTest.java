@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import io.github.fairbioheaders.core.FhEngine;
 
@@ -105,6 +107,44 @@ class EnginePoolTest {
         byte[] file = Fixtures.fhrFasta(">seq1\n" + "ACGT".repeat(12 << 20) + "\n");
         assertTrue(ENGINE.verify(file, Kind.FASTA).isValid());
         assertEquals(0, EnginePool.idle(""));
+    }
+
+    @Test
+    void theLimitFollowsProcessorsAndHeap() {
+        assertEquals(4, EnginePool.maxLive(1, 4L << 30));
+        assertEquals(64, EnginePool.maxLive(64, 4L << 30));
+        assertEquals(8, EnginePool.maxLive(64, 128L << 20));
+        assertEquals(1, EnginePool.maxLive(8, 8L << 20));
+        assertEquals(8, EnginePool.maxLive(8, -1));
+    }
+
+    @Test
+    void aCallerPastTheLimitWaitsForAnEngine() throws Exception {
+        byte[] file = Fixtures.fhrFasta(">seq1\nACGT\n"); // sealing it takes an engine
+        List<EnginePool.Lease> all = new ArrayList<>();
+        var thread = Executors.newSingleThreadExecutor();
+        try {
+            for (int i = 0; i < EnginePool.MAX_LIVE; i++) {
+                all.add(EnginePool.borrow(""));
+            }
+            Future<VerifyResult> waiting = thread.submit(() -> ENGINE.verify(file, Kind.FASTA));
+            assertThrows(TimeoutException.class, () -> waiting.get(300, TimeUnit.MILLISECONDS));
+            EnginePool.Lease first = all.remove(0);
+            first.close();
+            first.close(); // gives back one place, not two
+            assertTrue(waiting.get(60, TimeUnit.SECONDS).isValid());
+        } finally {
+            all.forEach(EnginePool.Lease::close);
+            thread.shutdownNow();
+        }
+    }
+
+    @Test
+    void anEngineThatCannotBeMadeGivesItsPlaceBack() {
+        for (int i = 0; i <= EnginePool.MAX_LIVE; i++) {
+            assertThrows(RuntimeException.class, () -> EnginePool.borrow("not JSON"));
+        }
+        use(true);
     }
 
     @Test

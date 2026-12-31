@@ -101,7 +101,8 @@ public final class ParentLinks {
     /**
      * Verdicts for every {@code derivedFrom} entry of a parsed header, in document order. A link
      * with no stated checksum is {@link State#UNCHECKED}: there is nothing to compare, which is a
-     * contract problem for the schema to report, not a failed link check.
+     * contract problem for the schema to report, not a failed link check. A parent that cannot be
+     * hashed throws, as {@link #checksumOf} does.
      */
     public static List<Verdict> check(JsonNode metadata, ParentSource source) {
         return check(metadata, source, ParentLinks::checksumOf);
@@ -197,14 +198,16 @@ public final class ParentLinks {
     }
 
     /**
-     * The SHA-512/256 checksum a parent file's own header covers, recomputed (R1-R5).
+     * The SHA-512/256 checksum a parent file's own header covers, recomputed (R1-R5), by the
+     * reader the environment selects ({@link Options#fromEnvironment()}).
      *
      * @throws IllegalArgumentException when the parent is not a readable headed file
      * @throws UncheckedIOException when a path-backed parent cannot be read
      * @throws IllegalStateException when the engine itself failed, which says nothing of the file
      */
     public static String checksumOf(Parent parent) {
-        return SharedEngine.parentChecksum(parent);
+        return Options.fromEnvironment().sharedEngineEnabled()
+            ? SharedEngine.parentChecksum(parent) : historicalChecksum(parent);
     }
 
     /** {@link #checksumOf} by the historical Java reader. */

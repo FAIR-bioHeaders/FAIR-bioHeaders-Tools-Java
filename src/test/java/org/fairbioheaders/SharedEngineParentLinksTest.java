@@ -149,6 +149,23 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
     }
 
     @Test
+    void checksumOfFollowsTheOptOut() {
+        ParentLinks.Parent parent = new ParentLinks.Parent(Kind.FASTA, new byte[] {'>', 'a', '\n'});
+        assertTrue(refusal(parent).contains("INPUT.no-header"), refusal(parent));
+        System.setProperty("org.fairbioheaders.sharedEngine", "0");
+        try {
+            assertFalse(refusal(parent).contains("INPUT.no-header"), refusal(parent));
+        } finally {
+            System.clearProperty("org.fairbioheaders.sharedEngine");
+        }
+    }
+
+    private static String refusal(ParentLinks.Parent parent) {
+        return org.junit.jupiter.api.Assertions.assertThrows(
+            IllegalArgumentException.class, () -> ParentLinks.checksumOf(parent)).getMessage();
+    }
+
+    @Test
     void parentsAreNotConsultedForAChildThatCannotBeRead() {
         byte[] child = Fixtures.fhgff3LinkedTo(Fixtures.ABSENT);
         String stated = Fixtures.statedChecksum(child);

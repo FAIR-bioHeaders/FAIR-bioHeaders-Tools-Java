@@ -5,11 +5,13 @@
  */
 package org.fairbioheaders;
 
+import java.lang.management.ManagementFactory;
 import java.lang.ref.SoftReference;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
 
 import io.github.fairbioheaders.core.FhCore;
 import io.github.fairbioheaders.core.FhEngine;
@@ -21,10 +23,29 @@ import io.github.fairbioheaders.core.FhEngine;
  * <p>An engine is not thread-safe, so each is lent to one caller at a time. Only one whose call
  * ended normally ({@link Lease#keep}) comes back: after any exception or {@code engine} issue it is discarded, so no call
  * runs on an engine another call may have broken. The garbage collector may take idle engines.
+ *
+ * <p>At most {@link #MAX_LIVE} engines are on loan at once; further callers wait. A caller must not
+ * borrow a second engine while it holds one.
  */
 final class EnginePool {
 
-    /** Idle engines kept for each set of options; more callers than this still each get one. */
+    /**
+     * Engines on loan at once: one for each processor (at least 4), but only one for every 16 MiB of
+     * heap, as an engine holds 6 MiB or more. More would run no faster and could exhaust the heap.
+     */
+    static final int MAX_LIVE = maxLive(
+        ManagementFactory.getOperatingSystemMXBean().getAvailableProcessors(),
+        ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getMax());
+
+    private static final Semaphore LIVE = new Semaphore(MAX_LIVE);
+
+    /** {@code heapBytes} is negative when the JVM states no maximum. */
+    static int maxLive(int processors, long heapBytes) {
+        int most = Math.max(4, processors);
+        return heapBytes < 0 ? most : (int) Math.max(1, Math.min(most, heapBytes >> 24));
+    }
+
+    /** Idle engines kept for each set of options. */
     static final int MAX_IDLE = 4;
 
     /** An engine whose memory grew past this is not kept: WebAssembly memory never shrinks. */
@@ -37,8 +58,24 @@ final class EnginePool {
     private EnginePool() {
     }
 
-    /** An engine made with {@code options}, idle or new, for the caller alone until closed. */
+    /**
+     * An engine made with {@code options}, idle or new, for the caller alone until closed. Waits
+     * while {@link #MAX_LIVE} are on loan.
+     */
     static Lease borrow(String options) {
+        LIVE.acquireUninterruptibly();
+        Lease lease = null;
+        try {
+            lease = take(options);
+            return lease;
+        } finally {
+            if (lease == null) {
+                LIVE.release();
+            }
+        }
+    }
+
+    private static Lease take(String options) {
         synchronized (IDLE) {
             Deque<SoftReference<Slot>> idle = IDLE.get(options);
             while (idle != null && !idle.isEmpty()) {
@@ -92,7 +129,18 @@ final class EnginePool {
         public void close() {
             Slot returned = slot;
             slot = null;
-            if (returned == null || !keep || returned.core().poisoned()
+            if (returned == null) {
+                return;
+            }
+            try {
+                giveBack(returned);
+            } finally {
+                LIVE.release();
+            }
+        }
+
+        private void giveBack(Slot returned) {
+            if (!keep || returned.core().poisoned()
                     || returned.core().memoryBytes() > MAX_IDLE_BYTES) {
                 return;
             }

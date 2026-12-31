@@ -131,15 +131,20 @@ class CliTest {
     }
 
     @Test
-    void versionNamesTheBundledReleaseAndTheRegisteredDraft() {
+    void versionNamesTheReaderAndTheDrafts() {
         Result r = run("version");
         assertEquals(0, r.code());
         assertTrue(r.out().contains("fair-bioheaders-java 0.1.0-SNAPSHOT"), r.out());
-        assertTrue(r.out().contains("current = v0.6.0"), r.out());
-        assertTrue(r.out().contains("rule V7, opt-in, not released"), r.out());
-        assertTrue(r.out().contains("FHT@86438f2"), r.out());
-        assertTrue(r.out().contains("sha256 4156353aa6d0"), r.out());
-        assertTrue(r.out().contains("FHT-Specification main"), r.out());
+        assertTrue(r.out().contains("(engine 0.11.0; drafts, opt-in and not released: "), r.out());
+        assertTrue(r.out().contains("FHT"), r.out());
+        assertTrue(r.out().contains("FHGM"), r.out());
+        System.setProperty("org.fairbioheaders.sharedEngine", "0");
+        try {
+            r = run("version");
+            assertTrue(r.out().contains("historical Java reader, contracts up to v0.6.0"), r.out());
+        } finally {
+            System.clearProperty("org.fairbioheaders.sharedEngine");
+        }
     }
 
     @Test

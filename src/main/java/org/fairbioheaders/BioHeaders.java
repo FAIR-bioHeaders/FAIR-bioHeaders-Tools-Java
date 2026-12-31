@@ -20,20 +20,19 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Entry point for reading, checksum-verifying and schema-validating FAIR-bioHeaders headers
- * (released: FHR, FHP, FHGFF3) in FASTA, GFA and GFF3 files.
+ * (released: FHR, FHP, FHGFF3, FHT) in FASTA, GFA and GFF3 files.
  *
- * <p>This library covers the file-bound header: exact-byte SHA-512/256 coverage (FORMAT.md
- * R1-R7, R10 and FHGFF3.md G1), JSON-compatible YAML loading (R8, R12, R13), schema selection
- * (SCHEMA-VERSIONS.md V1-V6, plus V7 on explicit opt-in) and validation against the
- * draft/2020-12 contracts bundled in this jar, plus the R14 link-scheme and R11 record-marker
- * warnings. It does not write, combine, strip or convert headers, and it does not validate GFF3
- * feature lines; see docs/STATUS.md and docs/CAPABILITY-MATRIX.md.
+ * <p>Verification runs on the shared FAIR-bioHeaders Rust engine: the checksum, the header's YAML,
+ * the choice of schema and every rule are the engine's. This library opens files, removes gzip and
+ * gives the verdict a Java shape. It does not write, combine, strip or convert headers, and it does
+ * not validate GFF3 feature lines; see docs/STATUS.md and docs/CAPABILITY-MATRIX.md.
  *
  * <p>An instance built with {@link Options#defaults()} - which is what {@code new BioHeaders()}
- * uses unless the environment opts in - reads released contracts only. A draft type of the
- * family (FHT, FHGM) becomes readable only through {@link Options.Builder#enableDraftContracts(
- * boolean)} and only against the pinned revision its registry entry names, and every record read
- * that way says so. docs/STATUS.md keeps the current support and non-support list.
+ * uses unless the environment opts in - reads released contracts only. A draft (the FHT
+ * development schema, FHGM records) is readable only through {@link
+ * Options.Builder#enableDraftContracts(boolean)}, and every record read that way carries a
+ * {@code V7} warning. {@link Options.Builder#enableSharedEngine(boolean) The historical Java
+ * reader} knows no contract after specification v0.6.0 and will be removed.
  */
 public final class BioHeaders {
 
@@ -65,6 +64,11 @@ public final class BioHeaders {
         this.types = types;
         this.options = options;
         this.selection = new SchemaSelection(bundle, types);
+    }
+
+    /** The version of the shared engine this library is built for and tested with. */
+    public static String engineVersion() {
+        return SharedEngine.ENGINE_VERSION;
     }
 
     /** The configuration this reader was built with. */
@@ -106,6 +110,9 @@ public final class BioHeaders {
     /**
      * Verify a file on disk and, when the caller supplies parent files, its {@code derivedFrom}
      * links too. {@code null} is exactly {@link #verifyFile(Path)}.
+     *
+     * @throws IllegalStateException when the engine itself failed on a parent file, which says
+     *     nothing of either file
      */
     public VerifyResult verifyFile(Path file, ParentLinks.ParentSource parents) throws IOException {
         Kind kind = kindFor(file.getFileName().toString());
