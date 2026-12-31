@@ -56,8 +56,7 @@ jobs:
           # a read-only checkout of the specification's language-neutral data. The check is that
           # nothing in the build or the tests can invoke another implementation - no subprocess from
           # any source file, no interpreter plugin in the POM, and no foreign project file in the
-          # tree that a test could reach for. The reference toolkit is never a dependency here; the
-          # Python differentials in docs/STATUS.md were recorded once, outside CI.
+          # tree that a test could reach for. The reference toolkit is never a dependency here.
           set -e
           if grep -rn -E "ProcessBuilder|Runtime\.getRuntime\(\)|getRuntime\(\)\.exec|System\.loadLibrary|javax\.script|ScriptEngine" src/ ; then
             echo "^ native acceptance must not shell out to, embed or load another implementation" >&2
@@ -123,30 +122,10 @@ jobs:
           echo "FileVectorTest executed $count tests"
           test "$count" = 409
 
-      # The registry refactor (PR #4) promised that the historical reading is unchanged. That is only
-      # evidence if the comparison ran against the vectors too, so the receipt the golden test
-      # writes is asserted here rather than trusted from a green build.
-      - name: Assert the default-behavior golden compared everything
-        run: |
-          receipt=target/default-behavior-golden.properties
-          if [ ! -s "$receipt" ]; then
-            echo "missing $receipt - DefaultBehaviorGoldenTest did not run" >&2
-            exit 1
-          fi
-          cat "$receipt"
-          for pair in vectorsCompared=228 documentsCompared=47 selectionCasesCompared=304 kindsCompared=18; do
-            key=${pair%%=*}; want=${pair##*=}
-            got=$(sed -n "s/^$key=//p" "$receipt")
-            if [ "$got" != "$want" ]; then
-              echo "$key=$got, expected $want" >&2
-              exit 1
-            fi
-          done
-
       - name: Assert nothing was skipped and no report is empty
         run: |
           # Zero-test and skip guards: a green build with a quiet skip is not acceptance.
-          sh .github/scripts/assert-reports.sh 633  # guard-bound: released
+          sh .github/scripts/assert-reports.sh 402  # guard-bound: released
 
       # The ledger is the completeness claim: all 291 shared vectors accounted for, 228 run here,
       # 63 declared not-run each with its reason (checked in Java by AcceptanceLedgerTest). A stale
@@ -192,8 +171,6 @@ jobs:
           jar=target/fair-bioheaders-java-0.1.0-SNAPSHOT.jar
           java -jar "$jar" version
           java -jar "$jar" verify fair-bioheaders-specification/conformance/valid/fasta-lf.fhr.fasta
-          java -Dorg.fairbioheaders.sharedEngine=0 -jar "$jar" verify \
-            fair-bioheaders-specification/conformance/valid/fasta-lf.fhr.fasta
 
       - name: Upload native test reports
         if: always()
@@ -208,7 +185,7 @@ jobs:
   # Rule V7 evidence, separate and labelled: the FHT development contract and its own vector suite.
   # Still native (JDK + Maven only), still no Python. A pass here is "the pinned draft bytes behave
   # as their own suite expects", not support for the subsequently published FHT contract.
-  # This job retains its historical draft pins (docs/CAPABILITY-MATRIX.md).
+  # The draft revisions are pinned in DraftPins.
   draft-vectors:
     runs-on: ubuntu-latest
     strategy:
@@ -228,9 +205,8 @@ jobs:
       - name: Resolve and verify the shared engine from Maven Central
         run: sh scripts/verify-core-wasm.sh
 
-      # The suite revision the registry pins (schemas/bundled.json drafts entry "suiteCommit").
-      # The contract bytes themselves are inside this jar and re-digest-checked at run time, so a
-      # checkout that no longer matches the pin fails the job instead of reporting stale evidence.
+      # The suite revisions pinned in DraftPins. A checkout with other bytes is not run, and the
+      # receipt assertions below then fail the job.
       - name: Check out FHT-Specification at the pinned suite commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -256,24 +232,14 @@ jobs:
 
       - name: Assert the draft suite ran in full, against the pinned bytes
         run: |
-          # Counts are checked here; the identity of what was measured (contract commit + digest,
-          # suite commit + manifest digest, the checkout's own bytes) is checked inside the Java
-          # run: DraftHarness re-digests the checkout against the registry pin before it will read
-          # a single vector, and DraftProvenanceTest pins the registry values themselves. The
-          # literals below are a second statement of the same pin, so drift in either place fails.
+          # DraftHarness checks the checkout's bytes before it reads a vector; the literals below
+          # are a second statement of the same pins (DraftPins), so drift in either place fails.
           receipt=target/fht-draft-vectors.properties
           if [ ! -s "$receipt" ]; then
             echo "missing $receipt - DraftLedgerTest did not run" >&2
             exit 1
           fi
           cat "$receipt"
-          # Digest first, count second: the suite pins below are SHA-256s of the manifest bytes;
-          # the counts beside them are a second, weaker statement of the same revision.
-          # Round-13 coordinated re-pin, measured 2026-11-18: the CONTRACT bytes moved too
-          # (59ad9641 -> 4156353a). The suite is unscoreable against the old contract and vice
-          # versa - fht-fasta-molecule-type-mixed (expected valid) is rejected by the old bytes
-          # (MoleculeType enum grew 4 -> 5 with 'mixed') - so contract, manifest and the frozen
-          # jar copy are re-pinned atomically, and every literal below moves with them.
           grep -qx 'vectorsInManifest=82' "$receipt" || { echo "expected 82 vectors in the manifest" >&2; exit 1; }
           grep -qx 'vectorsRan=82' "$receipt" || { echo "expected 82 draft vectors to run" >&2; exit 1; }
           grep -qx 'vectorsPassed=82' "$receipt" || { echo "expected 82 draft vectors to pass" >&2; exit 1; }
@@ -292,23 +258,12 @@ jobs:
 
       - name: Assert the FHGM draft suite ran in full, against the pinned bytes
         run: |
-          # Same discipline as FHT: counts here, identity inside the Java run (FhgmHarness re-digests
-          # the checkout's record contract, transport overlay and manifest against the registry pins,
-          # and every vector's own recorded bytes, before it reports anything).
           receipt=target/fhgm-draft-vectors.properties
           if [ ! -s "$receipt" ]; then
             echo "missing $receipt - DraftLedgerTest did not run" >&2
             exit 1
           fi
           cat "$receipt"
-          # Digest first, count second: this suite is the proof. Its manifest passed through
-          # 36 001 bytes with the vector count still 31 on the way to 51 114 bytes / 43 vectors
-          # (measured 2026-11-15 from the manifest's own history), and on 2026-11-18 the RECORD
-          # CONTRACT and the OVERLAY moved beside it (51 114 B / 43 -> 69 526 B / 62;
-          # bf1553ca -> b7075e58; d1619cce -> 533b3120) - a count-only assertion would have
-          # reported those steps as no drift at all. Java scores K4 natively, so this lane runs
-          # all 62; its pass/not-run split is deliberately NOT comparable with Julia's, which
-          # declares K4 not-supported-yet and runs 51/0/11.
           grep -qx 'vectorsInManifest=62' "$receipt" || { echo "expected 62 FHGM vectors in the manifest" >&2; exit 1; }
           grep -qx 'vectorsRan=62' "$receipt" || { echo "expected 62 FHGM draft vectors to run" >&2; exit 1; }
           grep -qx 'vectorsPassed=62' "$receipt" || { echo "expected 62 FHGM draft vectors to pass" >&2; exit 1; }
@@ -331,7 +286,7 @@ jobs:
           [ "$count" -eq 62 ] || { echo "expected 62 FHGM draft vectors to run (got $count)" >&2; exit 1; }
 
       - name: Assert nothing was skipped in the draft job
-        run: sh .github/scripts/assert-reports.sh 450  # guard-bound: draft
+        run: sh .github/scripts/assert-reports.sh 303  # guard-bound: draft
 
       - name: Upload draft reports
         if: always()
@@ -343,29 +298,3 @@ jobs:
             target/fht-draft-vectors.properties
             target/fhgm-draft-vectors.properties
           if-no-files-found: error
-
-  # Draft-pin freshness, the check that earns its keep (workspace guide): the recorded commit and
-  # SHA-256 against the owning repository's live raw-main bytes. Advisory by design - a moved
-  # draft must be re-pinned deliberately, and released acceptance never depends on it - so this
-  # job reports the drift loudly without gating the released-contract result.
-  draft-pin-freshness:
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - name: Self-test the freshness script's own controls
-        run: sh .github/scripts/check-draft-pin-freshness.sh --self-test
-      - name: Compare the pinned draft bytes with live raw main
-        run: |
-          # Every pinned draft target this jar registers - contract, suite manifest,
-          # record contract, transport overlay, FHGM suite manifest, and the base
-          # registry - checked three ways where a copy ships: registry pin, shipped
-          # bytes, live raw main. Values are read per registry row through a JSON
-          # parser, never by positional grep, so a nested previousPin cannot re-point
-          # a check at a superseded digest (the Tools-R#23 class; case 7 of the
-          # self-test above is the guard against regressing it). An empty or failed
-          # read is UNUSABLE and exits non-zero: advisory means "a moved draft does
-          # not gate acceptance", never "a broken probe reads as all-clear".
-          sh .github/scripts/check-draft-pin-freshness.sh

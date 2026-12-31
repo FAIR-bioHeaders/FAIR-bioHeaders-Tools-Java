@@ -56,23 +56,22 @@ class FhgmCarrierCitationMatrixTest {
 
     @TestFactory
     List<DynamicTest> everyCarrierCitationAgainstEveryStatedVersion() {
-        SchemaBundle bundle = new SchemaBundle(LANE);
-        SchemaSelection selection = new SchemaSelection(bundle);
+        BioHeaders released = new BioHeaders(Options.defaults());
         FhgmModels models = new FhgmModels(LANE);
         List<DynamicTest> tests = new ArrayList<>();
         for (String citation : CITATIONS) {
             String release = citation.contains("v0.5.0") ? "v0.5.0" : "v0.6.0";
             for (String stated : List.of("1.1", "1.2")) {
                 tests.add(DynamicTest.dynamicTest(citation + " + " + stated, () -> {
-                    // Reading one: rules V1-V3 select the released base from the cited URL alone.
-                    SchemaSelection.Selection picked = selection.select(citation);
-                    assertEquals("FHGFF3", picked.type().fileKey(), citation);
-                    assertEquals(release, picked.release(),
-                        "the citation must select the base release it names: " + citation);
-
-                    // Reading two: the same carrier, run through the FHGM lane.
                     byte[] file = Fixtures.fhgmCarrier(citation, stated,
                         Fixtures.record("model-a", "1", "toy-a"), Fixtures.TOY_FEATURES);
+                    // Reading one: the plain reader selects the released base from the cited URL
+                    // alone (rules V1-V3), and v0.5.0 has no schemaVersion 1.2.
+                    VerifyResult base = released.verify(file, Kind.GFF3);
+                    assertEquals(release.equals("v0.6.0") || stated.equals("1.1"), base.isValid(),
+                        citation + ": " + base.issues());
+
+                    // Reading two: the same carrier, run through the FHGM lane.
                     FhgmModels.Report report = models.check(file, List.of());
                     boolean carrierAccepted = report.carrier().isValid();
                     List<String> rules = report.issues().stream().map(Issue::rule).toList();
@@ -93,11 +92,6 @@ class FhgmCarrierCitationMatrixTest {
                         assertTrue(carrierAccepted,
                             "the selected base must accept the header this library read: "
                                 + describe(report));
-                        // Selection and K1 agreeing is the point of the cell: the base this library
-                        // selected from the URL is the same base whose version the overlay's branch
-                        // admitted, so no reading of the citation is left to disagree with the other.
-                        assertEquals(release, citation.contains("v0.5.0") ? "v0.5.0" : "v0.6.0",
-                            citation);
                     }
                 }));
             }

@@ -6,7 +6,11 @@
 package org.fairbioheaders;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 
 /**
@@ -16,8 +20,7 @@ import java.util.List;
  * <p>{@link #sealed} writes the header with a placeholder checksum line, asks the reader for the
  * digest of the covered bytes, then substitutes it. A failure in a test that uses one of these is
  * therefore about the rule under test, never about file integrity. The digest comes from the
- * reader's own recomputation; SHA-512/256 over exact bytes is pinned by {@code ChecksumTest} and
- * the 228 shared vectors.
+ * reader's own recomputation; {@link #referenceChecksum} is the independent statement of it.
  */
 public final class Fixtures {
 
@@ -130,6 +133,11 @@ public final class Fixtures {
         return sealedFasta(yaml(FHT, extraLines), records);
     }
 
+    /** {@link #fhtFasta}, citing a release instead of the draft. */
+    public static byte[] releasedFht(String schema, String records, String... extraLines) {
+        return sealedFasta(yaml(FHT.replace(FHT_CITATION, schema), extraLines), records);
+    }
+
     /** A child FHGFF3 whose first link cites {@code stated} and whose second cites {@link #ABSENT}. */
     public static byte[] fhgff3LinkedTo(String stated) {
         return fhgff3("chr1\tfixture\tgene\t1\t10\t.\t+\t.\tID=gene1\n",
@@ -221,6 +229,37 @@ public final class Fixtures {
             + "    annotationChecksum: " + annotationChecksum + "\n"
             + "    modelId: " + modelId + "\n"
             + "    modelVersion: '" + predecessorVersion + "'\n";
+    }
+
+    /**
+     * An independent statement of R1 to R4: split at LF, CRLF or a lone CR, drop the lines that
+     * start with {@code checksumStart}, and hash the rest with the JDK's SHA-512/256.
+     */
+    public static String referenceChecksum(byte[] data, String checksumStart) {
+        MessageDigest md;
+        try {
+            md = MessageDigest.getInstance("SHA-512/256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        byte[] key = checksumStart.getBytes(StandardCharsets.UTF_8);
+        int i = 0;
+        while (i < data.length) {
+            int end = i;
+            while (end < data.length && data[end] != '\n' && data[end] != '\r') {
+                end++;
+            }
+            int next = Math.min(end + 1, data.length);
+            if (next < data.length && data[end] == '\r' && data[next] == '\n') {
+                next++;
+            }
+            int keyEnd = i + key.length;
+            if (keyEnd > end || !Arrays.equals(data, i, keyEnd, key, 0, key.length)) {
+                md.update(data, i, next - i);
+            }
+            i = next;
+        }
+        return Base64.getEncoder().encodeToString(md.digest());
     }
 
     /** The checksum value a sealed file states on its own root checksum line. */

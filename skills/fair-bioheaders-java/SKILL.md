@@ -46,7 +46,7 @@ Not yet published to a Maven repository: build from this checkout
 (`./mvnw package`, which also copies the runtime jars to `target/lib/` so
 `java -jar target/fair-bioheaders-java-0.1.0-SNAPSHOT.jar verify FILE` works)
 and depend on the jar plus its runtime dependencies
-(declared in `pom.xml` — Java 17+).
+(declared in `pom.xml`: the shared engine with Chicory, and Jackson — Java 17+).
 
 ## 2. Verify a file
 

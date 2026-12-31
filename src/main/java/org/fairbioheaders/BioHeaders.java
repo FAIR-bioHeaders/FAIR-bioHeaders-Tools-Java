@@ -8,37 +8,27 @@ package org.fairbioheaders;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-
-import tools.jackson.databind.JsonNode;
+import java.util.Objects;
 
 /**
  * Entry point for reading, checksum-verifying and schema-validating FAIR-bioHeaders headers
- * (released: FHR, FHP, FHGFF3, FHT) in FASTA, GFA and GFF3 files.
+ * ({@link FhType}) in FASTA, GFA and GFF3 files.
  *
- * <p>Verification runs on the shared FAIR-bioHeaders Rust engine: the checksum, the header's YAML,
- * the choice of schema and every rule are the engine's. This library opens files, removes gzip and
- * gives the verdict a Java shape. It does not write, combine, strip or convert headers, and it does
- * not validate GFF3 feature lines; see docs/STATUS.md and docs/CAPABILITY-MATRIX.md.
+ * <p>Verification runs on the shared FAIR-bioHeaders Rust engine ({@link SharedEngine}): the
+ * checksum, the header's YAML, the choice of schema and every rule are the engine's. This library
+ * opens files, removes gzip and gives the verdict a Java shape. It does not write, combine, strip
+ * or convert headers, and it does not validate GFF3 feature lines.
  *
- * <p>An instance built with {@link Options#defaults()} - which is what {@code new BioHeaders()}
- * uses unless the environment opts in - reads released contracts only. A draft (the FHT
- * development schema, FHGM records) is readable only through {@link
- * Options.Builder#enableDraftContracts(boolean)}, and every record read that way carries a
- * {@code V7} warning. {@link Options.Builder#enableSharedEngine(boolean) The historical Java
- * reader} knows no contract after specification v0.6.0 and will be removed.
+ * <p>{@code new BioHeaders()} reads released contracts only, unless the environment opts in to a
+ * draft ({@link Options}); every record read against a draft carries a {@code V7} warning.
  */
 public final class BioHeaders {
 
-    private final SchemaBundle bundle;
-    private final TypeRegistry types;
-    private final SchemaSelection selection;
     private final Options options;
 
     /** The released-contract reader; the environment may opt in to the rule V7 draft lane. */
@@ -46,24 +36,9 @@ public final class BioHeaders {
         this(Options.fromEnvironment());
     }
 
-    public BioHeaders(SchemaBundle bundle) {
-        this(bundle, bundle.options());
-    }
-
     /** A reader configured by {@code options}; released contracts unless the lane is opted in. */
     public BioHeaders(Options options) {
-        this(new SchemaBundle(options), options);
-    }
-
-    private BioHeaders(SchemaBundle bundle, Options options) {
-        this(bundle, bundle.types(), options);
-    }
-
-    private BioHeaders(SchemaBundle bundle, TypeRegistry types, Options options) {
-        this.bundle = bundle;
-        this.types = types;
-        this.options = options;
-        this.selection = new SchemaSelection(bundle, types);
+        this.options = Objects.requireNonNull(options, "options");
     }
 
     /** The version of the shared engine this library is built for and tested with. */
@@ -76,20 +51,14 @@ public final class BioHeaders {
         return options;
     }
 
-    /**
-     * The header types this reader can select: the released ones, plus any draft it was opted
-     * into. Names of drafts here are not support claims - see docs/CAPABILITY-MATRIX.md.
-     */
+    /** The released header types this reader can select. A draft is not listed. */
     public List<FhType> readableTypes() {
-        return types.types();
+        return List.of(FhType.values());
     }
 
-    /**
-     * The draft types the bundled registry declares, whether or not this reader was opted in:
-     * the discovery call for {@link Options.Builder#enableDraft(String)}.
-     */
+    /** The drafts {@link Options.Builder#enableDraft(String)} accepts, whether or not one is on. */
     public List<String> declaredDraftTypes() {
-        return bundle.declaredDraftTypes();
+        return SharedEngine.DRAFTS;
     }
 
     /**
@@ -116,20 +85,15 @@ public final class BioHeaders {
      */
     public VerifyResult verifyFile(Path file, ParentLinks.ParentSource parents) throws IOException {
         Kind kind = kindFor(file.getFileName().toString());
-        if (options.sharedEngineEnabled()) {
-            VerifyResult rejection = SharedEngine.preflight(kind, options);
-            if (rejection != null) {
-                return rejection;
-            }
-            try (InputStream in = openForEngine(file)) {
-                return SharedEngine.verify(in, kind, parents, options);
-            } catch (Gunzip.FormatException e) {
-                return new VerifyResult(VerifyResult.Status.INVALID, null, null, null,
-                    List.of(Issue.error("R1", "invalid gzip input: " + e.getMessage())));
-            }
+        VerifyResult rejection = SharedEngine.preflight(kind, options);
+        if (rejection != null) {
+            return rejection;
         }
-        try (InputStream in = open(file)) {
-            return verify(() -> HeaderScan.of(kind, in), kind, parents);
+        try (InputStream in = openForEngine(file)) {
+            return SharedEngine.verify(in, kind, parents, options);
+        } catch (Gunzip.FormatException e) {
+            return new VerifyResult(VerifyResult.Status.INVALID, null, null, null,
+                List.of(Issue.error("R1", "invalid gzip input: " + e.getMessage())));
         }
     }
 
@@ -181,125 +145,7 @@ public final class BioHeaders {
      * rule C3.
      */
     public VerifyResult verify(byte[] data, Kind kind, ParentLinks.ParentSource parents) {
-        if (options.sharedEngineEnabled()) {
-            return SharedEngine.verify(data, kind, parents, options);
-        }
-        try {
-            return verify(() -> HeaderScan.of(kind, data), kind, parents);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e); // not reachable: the bytes are already in memory
-        }
-    }
-
-    private interface Scanner {
-        HeaderScan scan() throws IOException;
-    }
-
-    private VerifyResult verify(Scanner scanner, Kind kind, ParentLinks.ParentSource parents)
-            throws IOException {
-        List<Issue> issues = new ArrayList<>();
-        String stated = null;
-        String computed = null;
-        JsonNode metadata = null;
-        List<ParentLinks.Verdict> verdicts = List.of();
-        try {
-            HeaderScan scan;
-            try {
-                scan = scanner.scan();
-            } catch (Gunzip.FormatException e) {
-                // A broken compressed stream has no decompressed bytes to hash (R1).
-                issues.add(Issue.error("R1", "invalid gzip input: " + e.getMessage()));
-                return new VerifyResult(VerifyResult.Status.INVALID, null, null, null, issues);
-            }
-            stated = scan.statedChecksum();
-            computed = scan.computedChecksum();
-            if (!computed.equals(stated)) {
-                issues.add(Issue.error("R3",
-                    "checksum mismatch: the file states " + stated + " but the covered bytes hash to "
-                        + computed));
-            }
-            if (kind == Kind.FASTA) {
-                for (String line : scan.rawHeaderLines()) {
-                    if (line.indexOf('>') >= 0 || line.indexOf('@') >= 0) {
-                        issues.add(Issue.warning("R11",
-                            "FASTA header line contains a raw record marker: " + line));
-                    }
-                }
-            }
-            metadata = PortableYaml.loadSafe(scan.yamlText());
-            Issue identity = checksumLineIdentity(scan.checksumLineText(), metadata);
-            if (identity != null) {
-                issues.add(identity);
-            }
-            FhType type;
-            String release;
-            try {
-                SchemaSelection.Selection sel = selection.selectRecord(metadata);
-                type = sel.type();
-                release = sel.release();
-                if (sel.warning() != null) {
-                    issues.add(sel.warning());
-                }
-            } catch (SchemaSelection.Unsupported e) {
-                issues.add(Issue.error("V4", e.getMessage()));
-                return new VerifyResult(VerifyResult.Status.UNSUPPORTED_VERSION,
-                    stated, computed, metadata, issues);
-            }
-            if (!types.def(type).carriedBy(kind)) {
-                // The reference toolkit's validate_header_family: a header family belongs to the
-                // serializations its contract defines (docs/CAPABILITY-MATRIX.md section 2).
-                issues.add(Issue.error("container", type.fileKey() + " metadata is incompatible with "
-                    + kind + "; expected " + String.join(" or ", allowedNames(kind)) + " metadata"));
-                return new VerifyResult(VerifyResult.Status.INVALID, stated, computed, metadata, issues);
-            }
-            issues.addAll(SchemaBundle.validate(bundle.contract(type, release), metadata));
-            UriSchemes.collect(types.def(type), metadata, issues);
-            if (parents != null) {
-                verdicts = ParentLinks.check(metadata, parents, ParentLinks::historicalChecksum);
-                issues.addAll(ParentLinks.issues(verdicts));
-            }
-        } catch (ScanException e) {
-            issues.add(Issue.error(e.rule(), e.getMessage()));
-        }
-        boolean invalid = issues.stream().anyMatch(i -> i.severity() == Severity.ERROR);
-        return new VerifyResult(invalid ? VerifyResult.Status.INVALID : VerifyResult.Status.VALID,
-            stated, computed, metadata, issues, verdicts);
-    }
-
-    private List<String> allowedNames(Kind kind) {
-        List<String> names = new ArrayList<>();
-        for (FhType t : types.types()) {
-            if (types.def(t).carriedBy(kind) && t.transport() == FhType.Transport.EMBEDDED_HEADER) {
-                names.add(t.fileKey());
-            }
-        }
-        return names;
-    }
-
-    /**
-     * The line the checksum excludes must be the record's checksum, not a line that only looks
-     * like one to the line scan (a {@code checksum:} line inside a quoted or flow scalar, with the
-     * real key elsewhere): parsed alone it must be exactly {@code {checksum: <value>}}, and that
-     * value must be the parsed record's {@code checksum}. As the toolkit's
-     * {@code SequenceScan.checksum}.
-     */
-    static Issue checksumLineIdentity(String lineText, JsonNode metadata) {
-        if (lineText == null) {
-            return null;
-        }
-        JsonNode alone;
-        try {
-            alone = PortableYaml.loadSafe(lineText);
-        } catch (ScanException e) {
-            alone = null;
-        }
-        JsonNode value = alone != null && alone.isObject() && alone.size() == 1 ? alone.get("checksum") : null;
-        boolean ok = value != null && value.isString() && !value.asString().isEmpty()
-            && metadata != null && metadata.isObject()
-            && value.equals(metadata.get("checksum"));
-        return ok ? null : Issue.error("R2", "the checksum header line must hold the record's own"
-            + " checksum value as a single-line scalar; the line the checksum excludes is not the"
-            + " record's checksum field");
+        return SharedEngine.verify(data, kind, parents, options);
     }
 
     /**

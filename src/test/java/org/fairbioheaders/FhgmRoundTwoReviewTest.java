@@ -209,7 +209,7 @@ class FhgmRoundTwoReviewTest {
         // runs the released carrier check first, so B1 is what a caller sees. Pinned as a test rather
         // than left as a prose claim: the divergence is deliberate (V7 keeps the released reader
         // first), it changes only WHICH boundary a doubly-broken file reports, not whether it is
-        // rejected, and docs/STATUS.md states it.
+        // rejected, and docs/CAPABILITY-MATRIX.md states it.
         byte[] rawMainCarrier = Fixtures.fhgmCarrier(
             "https://raw.githubusercontent.com/FAIR-bioHeaders/FAIR-bioHeaders-Specification"
                 + "/main/fhgff3.json",
@@ -224,7 +224,7 @@ class FhgmRoundTwoReviewTest {
         assertEquals(FhgmModels.State.REJECT, bothBroken.state(), combined(bothBroken));
         assertEquals(List.of("B1"), rules(bothBroken),
             "the released carrier check runs first, so a stale checksum masks the simultaneous K1"
-                + " defect - the divergence from upstream documented in docs/STATUS.md: "
+                + " defect - the divergence from upstream documented in docs/CAPABILITY-MATRIX.md: "
                 + combined(bothBroken));
     }
 
@@ -272,8 +272,7 @@ class FhgmRoundTwoReviewTest {
         assertEquals(FhgmModels.State.REJECT, report.state(), combined(report));
         assertEquals(List.of("K2"), rules(report), combined(report));
         // The finding is the frozen schema's OWN `not` pattern - U+200B-U+200F are listed explicitly
-        // at line 160 of the pinned contract - so this rejection does not depend on DraftTextPolicy at
-        // all, and no cross-family decision taken for FHT can talk this library out of it.
+        // at line 160 of the pinned contract - so no cross-family decision taken for FHT can talk this library out of it.
         assertTrue(combined(report).contains("\\u200b-\\u200f")
                 || combined(report).contains("200b"),
             "the report should show the contract's own invisible-character class: "

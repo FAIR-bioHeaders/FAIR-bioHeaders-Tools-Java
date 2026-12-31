@@ -7,7 +7,6 @@ package org.fairbioheaders.conformance;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,10 +15,9 @@ import java.util.Map;
 
 import org.fairbioheaders.BioHeaders;
 import org.fairbioheaders.Issue;
-import org.fairbioheaders.Kind;
 import org.fairbioheaders.Options;
 import org.fairbioheaders.ParentLinks;
-import org.fairbioheaders.SchemaBundle;
+import org.fairbioheaders.Fixtures;
 import org.fairbioheaders.VerifyResult;
 
 import tools.jackson.databind.JsonNode;
@@ -33,7 +31,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p><b>This is rule V7 evidence, not a support claim.</b> FHT has no released contract, no
  * {@code schemaVersion} row in the shared registry, no w3id URL and no publication; its
  * development contract is read here only through the explicit opt-in, only against the pinned
- * revision (commit and SHA-256) named in {@code schemas/bundled.json}, and its results are kept
+ * revision (commit and SHA-256) named in {@link DraftPins}, and its results are kept
  * separate from the released-contract counts everywhere they are reported. docs/STATUS.md and
  * docs/CAPABILITY-MATRIX.md carry the labels.
  *
@@ -70,59 +68,36 @@ public final class DraftHarness {
             + "/v[0-9.]+/fht\\.json");
 
     private final BioHeaders reader;
-    private final boolean sharedEngine;
-    private final String citation;
-    private final String pinnedCommit;
-    private final String pinnedSha256;
-    private final String suiteCommit;
-    private final String suiteManifestSha256;
     private final String drift;
 
+    /** The suite, read with the FHT draft lane open. */
     public DraftHarness() {
-        this(false);
-    }
-
-    /** The suite on the historical reader, or on the shared engine with its FHT lane open. */
-    public DraftHarness(boolean sharedEngine) {
-        this.sharedEngine = sharedEngine;
         this.suiteDir = locate();
         this.manifest = suiteDir == null ? null
             : JSON.readTree(suiteDir.resolve("manifest.json").toFile());
-        Options options = Options.builder().enableDraft("FHT")
-            .enableSharedEngine(sharedEngine).build();
-        this.reader = new BioHeaders(options);
-        SchemaBundle.Draft row = fhtRow();
-        this.citation = row == null ? null : row.citation();
-        this.pinnedCommit = row == null ? null : row.commit();
-        this.pinnedSha256 = row == null ? null : row.sha256();
-        this.suiteCommit = row == null ? null : row.suiteCommit();
-        this.suiteManifestSha256 = row == null ? null : row.suiteManifestSha256();
+        this.reader = new BioHeaders(Options.builder().enableDraft("FHT").build());
         this.drift = checkSuiteBytes();
     }
 
-    private static SchemaBundle.Draft fhtRow() {
-        return SchemaBundle.getDefault().draft("FHT");
-    }
-
-    /** The draft citation this reader is pinned to, as stated by the shipped registry. */
+    /** The draft citation that opens the lane for a record. */
     public String citation() {
-        return citation;
+        return Fixtures.FHT_CITATION;
     }
 
     public String pinnedCommit() {
-        return pinnedCommit;
+        return DraftPins.FHT.contracts().get(0).commit();
     }
 
     public String pinnedSha256() {
-        return pinnedSha256;
+        return DraftPins.FHT.contracts().get(0).sha256();
     }
 
     public String suiteCommit() {
-        return suiteCommit;
+        return DraftPins.FHT.suiteCommit();
     }
 
     public String suiteManifestSha256() {
-        return suiteManifestSha256;
+        return DraftPins.FHT.suiteManifestSha256();
     }
 
     public int manifestVectorCount() {
@@ -159,28 +134,11 @@ public final class DraftHarness {
      * a mismatch is reported as drift and every vector is then "not run", not "failed".
      */
     private String checkSuiteBytes() {
-        if (suiteDir == null || pinnedSha256 == null) {
+        if (suiteDir == null) {
             return null;
         }
         try {
-            Path contract = suiteDir.getParent().resolve("fht.json");
-            if (!Files.isRegularFile(contract)) {
-                return "no fht.json beside the suite at " + contract;
-            }
-            String actualContract = SchemaBundle.sha256(Files.readAllBytes(contract));
-            if (!actualContract.equals(pinnedSha256)) {
-                return "FHT-Specification checkout has fht.json sha256 " + actualContract
-                    + " but this jar pins " + pinnedSha256 + " (commit " + pinnedCommit
-                    + "); re-pin deliberately before reading drafts";
-            }
-            String actualManifest = SchemaBundle.sha256(Files.readAllBytes(suiteDir.resolve("manifest.json")));
-            if (suiteManifestSha256 != null && !suiteManifestSha256.isEmpty()
-                    && !actualManifest.equals(suiteManifestSha256)) {
-                return "FHT-Specification checkout has conformance/manifest.json sha256 "
-                    + actualManifest + " but the registry pins " + suiteManifestSha256
-                    + " (suite commit " + suiteCommit + ")";
-            }
-            return null;
+            return DraftPins.FHT.drift(suiteDir.getParent(), suiteDir.resolve("manifest.json"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -257,11 +215,11 @@ public final class DraftHarness {
         }
         List<String> problems = new ArrayList<>();
 
-        boolean draftRouted = result.metadata() != null && citation != null
-            && citation.equals(result.metadata().path("schema").asString(null));
+        boolean draftRouted = result.metadata() != null
+            && citation().equals(result.metadata().path("schema").asString(null));
         boolean warned = result.hasRule("V7");
         // The engine stops at a value R13 refuses, before the contract (and so V7) is selected.
-        boolean stoppedAtYaml = sharedEngine && result.hasRule("R13")
+        boolean stoppedAtYaml = result.hasRule("R13")
             && "R13".equals(vector.path("rule").asString(""));
         if (draftRouted && !warned && !stoppedAtYaml) {
             problems.add("a record read through the draft lane must carry the V7 warning");
@@ -289,14 +247,13 @@ public final class DraftHarness {
                     + " != manifest " + want);
             }
         }
-        // The engine names the contract rule (SCHEMA.fht, R15) where the historical reader says
-        // "schema"; read both as the historical label.
+        // The suite says "schema" where the engine names the contract rule (SCHEMA.fht, R15).
         List<String> codes = result.issues().stream()
-            .map(i -> sharedEngine && i.rule().equals("R15") ? "schema" : ConformanceHarness.label(i))
+            .map(i -> i.rule().equals("R15") ? "schema" : ConformanceHarness.label(i))
             .toList();
         // The engine's bundle has the released FHT 1.0 (specification v0.7.0), so a release-form
         // FHT citation it does not carry is an unsupported version there, not an unknown type.
-        boolean releasedFht = sharedEngine && result.metadata() != null
+        boolean releasedFht = result.metadata() != null
             && RELEASED_FHT.matcher(result.metadata().path("schema").asString("")).matches()
             && result.status() == VerifyResult.Status.UNSUPPORTED_VERSION && codes.contains("V4");
         switch (vector.path("selfChecksum").asString("")) {

@@ -42,8 +42,7 @@ import tools.jackson.databind.ObjectMapper;
  * ({@link SharedEngine}). The tests pin the installed artifact, embedded module, engine
  * provenance and fixture bytes; exercise valid, mismatched, malformed, unsupported, gzip,
  * empty, multi-chunk and not-yet-covered requests; require byte preservation and structured errors; and check
- * the engine handle is released after each call. They never change the historical reader or its
- * golden; {@link DefaultBehaviorGoldenTest} continues to pin that path independently.
+ * the engine handle is released after each call.
  */
 class SharedEngineTest {
 
@@ -94,7 +93,7 @@ class SharedEngineTest {
     }
 
     private static Options sharedOptions() {
-        return Options.builder().enableSharedEngine(true).build();
+        return Options.defaults();
     }
 
     @Test
@@ -161,10 +160,9 @@ class SharedEngineTest {
     }
 
     @Test
-    void validFastaVerifiesWithTheSameMetadataAndChecksumsAsTheDefaultReader() {
+    void validFastaVerifiesWithItsMetadataAndChecksums() {
         byte[] bytes = resource("fasta-lf.fhr.fasta");
         VerifyResult sharedResult = shared(sharedOptions()).verify(bytes, Kind.FASTA);
-        VerifyResult nativeResult = new BioHeaders(Options.builder().enableSharedEngine(false).build()).verify(bytes, Kind.FASTA);
 
         assertEquals(VerifyResult.Status.VALID, sharedResult.status());
         assertTrue(sharedResult.isValid());
@@ -175,11 +173,6 @@ class SharedEngineTest {
             sharedResult.metadata().get("schema").asString());
         assertEquals("Synthetic FHR conformance genome",
             sharedResult.metadata().get("genome").asString());
-        assertEquals(nativeResult.status(), sharedResult.status());
-        assertEquals(nativeResult.statedChecksum(), sharedResult.statedChecksum());
-        assertEquals(nativeResult.computedChecksum(), sharedResult.computedChecksum());
-        assertEquals(JSON.writeValueAsString(nativeResult.metadata()),
-            JSON.writeValueAsString(sharedResult.metadata()));
     }
 
     @Test
@@ -237,7 +230,7 @@ class SharedEngineTest {
             VerifyResult direct = reader.verify(fasta, other.getValue());
             assertEquals(VerifyResult.Status.INVALID, direct.status());
             assertTrue(direct.hasRule("INPUT.no-header"),
-                () -> "the engine's own label, not the historical reader's: " + direct.issues());
+                () -> "the engine reads the bytes as that container: " + direct.issues());
             assertNull(direct.metadata(), "FASTA header lines are not a " + other.getValue() + " header");
 
             Path file = dir.resolve(other.getKey());
@@ -264,8 +257,7 @@ class SharedEngineTest {
         while (bytes.size() <= 2 * SharedEngine.CHUNK_BYTES + 12_345) {
             bytes.write(line);
         }
-        BioHeaders historical = new BioHeaders(Options.builder().enableSharedEngine(false).build());
-        String computed = historical.verify(bytes.toByteArray(), Kind.FASTA).computedChecksum();
+        String computed = Fixtures.referenceChecksum(bytes.toByteArray(), ";~checksum:");
         byte[] valid = bytes.toString(StandardCharsets.US_ASCII).replace(VALID_CHECKSUM, computed)
             .getBytes(StandardCharsets.US_ASCII);
 
@@ -327,8 +319,6 @@ class SharedEngineTest {
         VerifyResult result = shared(sharedOptions()).verifyFile(file);
         assertEquals(VerifyResult.Status.INVALID, result.status());
         assertTrue(result.hasRule("INPUT.no-header"), () -> result.issues().toString());
-        assertEquals(VerifyResult.Status.INVALID,
-            new BioHeaders(Options.builder().enableSharedEngine(false).build()).verifyFile(file).status());
     }
 
     @Test
@@ -365,7 +355,7 @@ class SharedEngineTest {
 
     @Test
     void aDraftTheEngineDoesNotHaveIsRefusedNotIgnored(@TempDir Path dir) throws IOException {
-        BioHeaders reader = shared(Options.builder().enableSharedEngine(true).enableDraft("PRT").build());
+        BioHeaders reader = shared(Options.builder().enableDraft("PRT").build());
         byte[] fasta = resource("fasta-lf.fhr.fasta");
         Path file = Files.write(dir.resolve("valid.fhr.fasta"), fasta);
         for (VerifyResult result : List.of(reader.verify(fasta, Kind.FASTA), reader.verifyFile(file))) {
@@ -381,9 +371,9 @@ class SharedEngineTest {
     void theDraftsTheEngineHasDoNotChangeAReleasedRecord() {
         byte[] fasta = resource("fasta-lf.fhr.fasta");
         for (Options options : List.of(
-                Options.builder().enableSharedEngine(true).enableDraftContracts(true).build(),
-                Options.builder().enableSharedEngine(true).enableDraft("FHT").build(),
-                Options.builder().enableSharedEngine(true).enableDraft("FHGM").build())) {
+                Options.builder().enableDraftContracts(true).build(),
+                Options.builder().enableDraft("FHT").build(),
+                Options.builder().enableDraft("FHGM").build())) {
             assertSameResult(shared(sharedOptions()).verify(fasta, Kind.FASTA),
                 shared(options).verify(fasta, Kind.FASTA));
         }
@@ -392,8 +382,8 @@ class SharedEngineTest {
     @Test
     void aDraftReadingNamesTheRevisionTheEngineRead() {
         String record = new String(resource("fasta-lf.fhr.fasta"), StandardCharsets.UTF_8)
-            .replaceFirst("schema: \\S+", "schema: " + SchemaBundle.getDefault().draft("FHT").citation());
-        VerifyResult result = shared(Options.builder().enableSharedEngine(true).enableDraft("FHT").build())
+            .replaceFirst("schema: \\S+", "schema: " + Fixtures.FHT_CITATION);
+        VerifyResult result = shared(Options.builder().enableDraft("FHT").build())
             .verify(record.getBytes(StandardCharsets.UTF_8), Kind.FASTA);
         Issue v7 = result.warnings().stream().filter(i -> i.rule().equals("V7")).findFirst()
             .orElseThrow(() -> new AssertionError(result.issues().toString()));
@@ -437,23 +427,6 @@ class SharedEngineTest {
         shared(sharedOptions()).verifyFile(file);
         assertEquals(before, sha256(Files.readAllBytes(file)),
             "verifyFile must not alter the file's bytes");
-    }
-
-    @Test
-    void theEngineIsTheDefaultAndTheHistoricalReaderIsAskedFor() {
-        byte[] mismatch = resource("mismatch.fhr.fasta");
-        String engine = "Checksum verification failed";
-        for (BioHeaders reader : List.of(new BioHeaders(), new BioHeaders(Options.defaults()),
-                new BioHeaders(new SchemaBundle()), shared(sharedOptions()))) {
-            VerifyResult result = reader.verify(mismatch, Kind.FASTA);
-            assertEquals(VerifyResult.Status.INVALID, result.status());
-            assertEquals(engine, result.errors().get(0).message());
-        }
-        VerifyResult historical =
-            new BioHeaders(Options.builder().enableSharedEngine(false).build()).verify(mismatch, Kind.FASTA);
-        assertEquals(VerifyResult.Status.INVALID, historical.status());
-        assertTrue(historical.errors().get(0).message().startsWith("checksum mismatch:"),
-            "the historical reader keeps its R3 wording: " + historical.errors());
     }
 
     @Test

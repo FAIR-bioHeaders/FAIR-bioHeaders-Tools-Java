@@ -42,7 +42,7 @@ class FhgmModelsTest {
         IllegalStateException e = assertThrows(IllegalStateException.class,
             () -> new FhgmModels(Options.defaults()));
         assertTrue(e.getMessage().contains("not opted"), e.getMessage());
-        // And with the lane open the registry's own pin is what the instance reports.
+        // And with the lane open the library's own pin is what the instance reports.
         FhgmModels opened = models();
         assertEquals("x-fhgm-models", opened.modelsKey());
         assertEquals("06176262f9824f26d974a15d8feeebde1fbeb0a8", opened.pinnedCommit());
