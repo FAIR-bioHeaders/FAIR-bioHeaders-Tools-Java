@@ -23,26 +23,23 @@ its citation. The earlier archival notice is superseded for new work; the
 historical tag/DOI/source snapshot remain preserved and distinct from current
 development.
 
-## Current development: Java reactivation and shared-engine slice (2026-12-18)
+## Current development: Java on the shared engine
 
 - Java is an actively developed federation client again. The historical source
   snapshot remains at tag `archival-2026-11` (merge `e7879657`, source revision
   `379facafef1356e42d6a1e567453db648a1287ab`) and Zenodo DOI
   `10.5281/zenodo.24943920`; current `main` work does not remove or rewrite it.
   This client remains a local snapshot. Its engine dependency is on Central.
-- This tree has an **opt-in** FASTA, GFA and GFF3 verification path on the
-  shared Rust engine through its Chicory Wasm JVM host
-  (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.10.0`, official
-  `core-v0.10.0` release asset). It is not a new Java engine, adds no JNI and
-  duplicates no validation rules or contract semantics. Run
+- Verification runs on the shared Rust engine through its Chicory Wasm JVM host
+  (`io.github.fair-bioheaders:fair-bioheaders-core-wasm:0.11.0`). It adds no JNI
+  and this tree must not duplicate its validation rules. Run
   `sh scripts/verify-core-wasm.sh` to resolve the pinned Maven Central
   dependency and verify the JAR and POM against the release hashes.
-- `Options.builder().enableSharedEngine(true)`, system property
-  `org.fairbioheaders.sharedEngine`, environment variable
-  `FAIR_BIOHEADERS_SHARED_ENGINE`, and CLI `--shared-engine` select it.
-  `Options.defaults()` / `new BioHeaders()` remain the historical native Java
-  reader; the default-behavior golden and its labelled-change discipline are
-  unchanged.
+- The historical Java reader remains only until it is removed:
+  `Options.builder().enableSharedEngine(false)`, system property
+  `org.fairbioheaders.sharedEngine=0` or environment variable
+  `FAIR_BIOHEADERS_SHARED_ENGINE=0`. Do not extend it. Its golden and
+  labelled-change discipline are unchanged.
 - Parent links use checksums the engine computes; the FHT lane and `FhgmModels`
   run on the engine with its own pinned draft revisions. A request the engine
   cannot meet is a structured `INVALID` result labelled `engine`, never a
@@ -140,24 +137,12 @@ contract; this repository has no released contract version of its own and
 releases, fixed schema aliases or existing file-bound headers.
 
 Check the adoption decision and released support before implementing a
-proposal; an issue or PR's existence does not establish adoption. The family has
-published FHT 1.0 in specification v0.7.0 and native FHGM 0.1 in v0.8.0. FHGM
-remains a model contract, not a header type. This Java build retains its earlier
-reviewed V7 draft pins and does not implement either newly published form; no
-consumer support or pin change follows automatically from publication. The pinned
-FHT draft's required `schemaVersion: "1.0"` is not a claim that this build selects
-the released contract. This repository registers **two**
-drafts as pinned rows of `schemas/bundled.json`, both readable only through the
-explicit V7 opt-in and both warned on for every record read that way: `FHT` (the
-commit and SHA-256 of FHT-Specification's `fht.json`, a file-bound header) and
-`FHGM` (an `embedded-records` draft: two pinned files — the record contract and the
-transport overlay — plus the extension key `x-fhgm-models` and the carrier type
-FHGFF3, applied by `FhgmModels`). A records row that does not name all four
-transport fields is refused at registry load. Neither registration is support. Registration is not adoption, support or release: with
-the gate closed a draft citation is still rule V5 material, and the FHT vectors are
-counted in their own labelled job, never inside the 291. Adding a draft row, or
-widening what one does, is a deliberate change with its own review, pinned commit
-and SHA-256, and a stated reason.
+proposal; an issue or PR's existence does not establish adoption. FHT 1.0 is
+released (specification v0.7.0) and this library reads it. FHGM 0.1 (v0.8.0) is a
+model contract, not a header type. The FHT development schema and the FHGM draft
+records are readable only through the explicit V7 opt-in, and every record read that
+way is warned on. That is not support, and draft vectors are counted in their own
+job, never with the released ones.
 
 ## Technical constraints of this tree
 
@@ -242,8 +227,8 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   (V1-V6 + near-miss, and V7 when a draft row is opted in), `SchemaBundle`
   (bundled contracts + networknt validation + draft digest verification),
   `TypeRegistry`/`HeaderTypeDef` (header types as registry data), `Options`
-  (the V7 draft opt-in knob and the opt-in shared-engine knob), `SharedEngine`
-  (opt-in FASTA/GFA/GFF3 path on `fair-bioheaders-core-wasm` through Chicory; passes
+  (the V7 draft opt-in and the switch back to the historical reader), `SharedEngine`
+  (the default path, on `fair-bioheaders-core-wasm` through Chicory; passes
   exact bytes to the engine and maps its report into `VerifyResult`/`Issue`),
   `DraftLog` (the `java.util.logging` channel for lane warnings),
   `UriSchemes`/`UriFields` (R14, field list derived from the contract being
@@ -253,7 +238,7 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   `Kind`, `FhType`, `Options`, `ParentLinks`, `SchemaBundle.Draft`; everything
   else is internal. `scripts/verify-core-wasm.sh` checks the Maven-resolved
   JAR and POM against the official core release.
-- **Default behavior is pinned by a golden.**
+- **The historical reader's behavior is pinned by a golden.**
   `src/test/resources/golden/default-behavior-v0.6.0.json` is the canonical
   fingerprint generated from commit `237da6c` (released-contract behavior: 228
   vector verdicts, 304 selection outcomes, 47 header documents, the release
@@ -273,7 +258,7 @@ This section applies only to FAIR-bioHeaders-Tools-Java.
   `sh scripts/verify-core-wasm.sh` first in fresh environments/CI.
 - Draft evidence is a separate tagged test group: `./mvnw test
   -DexcludedGroups=draft -Dfh.spec.dir=<spec>` is released-contract acceptance
-  (guard floor 629, measured 629 on 2026-12-29: 228 vectors on each reader plus shared-engine,
+  (guard floor 633, measured 633 on 2026-12-31: 228 vectors on each reader plus shared-engine,
   CLI/options and historical tests; measured 374 on 2026-12-18), and `./mvnw test -Dgroups=draft
   -Dfh.fht.dir=<FHT-Specification>/conformance
   -Dfh.fhgm.dir=<FHGM-Specification>/development/conformance` is rule V7 evidence

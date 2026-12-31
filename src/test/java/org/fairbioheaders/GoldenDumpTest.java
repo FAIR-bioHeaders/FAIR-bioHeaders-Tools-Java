@@ -34,7 +34,8 @@ class GoldenDumpTest {
         if (target == null || target.isBlank()) {
             return;
         }
-        ConformanceHarness harness = new ConformanceHarness();
+        ConformanceHarness harness = new ConformanceHarness(
+            new BioHeaders(Options.builder().enableSharedEngine(false).build()));
         byte[] bytes = GoldenFingerprint.toBytes(GoldenFingerprint.build(harness));
         Path path = Path.of(target);
         if (path.getParent() != null) {

@@ -48,11 +48,15 @@ public final class Options {
     /** Environment variable that opts in to verification on the shared engine. */
     public static final String SHARED_ENGINE_ENVIRONMENT = "FAIR_BIOHEADERS_SHARED_ENGINE";
 
-    /** System property that opts in to verification on the shared engine. */
+    /** System property for the shared engine, which is on unless this is {@code 0}, {@code false},
+     * {@code no} or {@code off}. */
     public static final String SHARED_ENGINE_PROPERTY = "org.fairbioheaders.sharedEngine";
 
     /** The same truth set the reference toolkit accepts for its draft opt-in. */
     private static final Set<String> TRUTHY = Set.of("1", "true", "yes", "on");
+
+    /** The values that switch a default-on knob off; any other value leaves it on. */
+    private static final Set<String> FALSY = Set.of("0", "false", "no", "off");
 
     private final boolean draftContractsEnabled;
     private final Set<String> draftSelection;
@@ -69,9 +73,9 @@ public final class Options {
         this.draftSelection = Set.copyOf(names);
     }
 
-    /** The published released-contract behavior: no draft lane, no shared engine, no parent links. */
+    /** Released contracts on the shared engine: no draft lane. Reads no environment setting. */
     public static Options defaults() {
-        return new Options(false, List.of(), false);
+        return new Options(false, List.of(), true);
     }
 
     public static Builder builder() {
@@ -93,9 +97,10 @@ public final class Options {
     }
 
     /**
-     * Whether verification uses the opt-in shared Rust WebAssembly engine through Chicory. The
-     * default is false and keeps the historical Java reader's behavior; draft lanes
-     * on the engine use its own pinned revisions, which their {@code V7} warnings name.
+     * Whether verification uses the shared Rust WebAssembly engine through Chicory. The default is
+     * true; false selects the historical Java reader, which knows no contract after specification
+     * v0.6.0 and will be removed. Draft lanes on the engine use its own pinned revisions, which
+     * their {@code V7} warnings name.
      */
     public boolean sharedEngineEnabled() {
         return sharedEngineEnabled;
@@ -122,7 +127,7 @@ public final class Options {
     public String toString() {
         return "Options{draftContracts=" + draftContractsEnabled
             + (draftSelection.isEmpty() ? "" : ", drafts=" + draftSelection)
-            + (sharedEngineEnabled ? ", sharedEngine=true" : "") + "}";
+            + (sharedEngineEnabled ? "" : ", sharedEngine=false") + "}";
     }
 
     /** Fluent builder; {@link #build()} applies the environment fallbacks. */
@@ -162,8 +167,8 @@ public final class Options {
         }
 
         /**
-         * Opt in (or explicitly out) of the shared Rust WebAssembly engine for
-         * verification. The default false keeps the historical native Java reader.
+         * Verify on the shared Rust WebAssembly engine (the default), or with {@code false} on the
+         * historical Java reader, which will be removed.
          */
         public Builder enableSharedEngine(boolean enabled) {
             this.sharedEngine = enabled;
@@ -174,17 +179,25 @@ public final class Options {
             boolean enabled = draftContracts != null
                 ? draftContracts : environmentOptIn(DRAFT_PROPERTY, DRAFT_ENVIRONMENT);
             boolean shared = sharedEngine != null
-                ? sharedEngine : environmentOptIn(SHARED_ENGINE_PROPERTY, SHARED_ENGINE_ENVIRONMENT);
+                ? sharedEngine : !environmentOptOut(SHARED_ENGINE_PROPERTY, SHARED_ENGINE_ENVIRONMENT);
             return new Options(enabled, enabled ? drafts : Set.of(), shared);
         }
 
         private static boolean environmentOptIn(String propertyName, String environmentName) {
-            String property = System.getProperty(propertyName);
-            if (property != null && !property.isBlank()) {
-                return TRUTHY.contains(property.strip().toLowerCase(Locale.ROOT));
+            return TRUTHY.contains(environment(propertyName, environmentName));
+        }
+
+        private static boolean environmentOptOut(String propertyName, String environmentName) {
+            return FALSY.contains(environment(propertyName, environmentName));
+        }
+
+        /** The property if it is set and not blank, else the variable; empty when neither is. */
+        private static String environment(String propertyName, String environmentName) {
+            String value = System.getProperty(propertyName);
+            if (value == null || value.isBlank()) {
+                value = System.getenv(environmentName);
             }
-            String env = System.getenv(environmentName);
-            return env != null && TRUTHY.contains(env.strip().toLowerCase(Locale.ROOT));
+            return value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
         }
     }
 }

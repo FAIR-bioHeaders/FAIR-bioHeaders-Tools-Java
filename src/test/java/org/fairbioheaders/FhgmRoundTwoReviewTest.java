@@ -103,7 +103,7 @@ class FhgmRoundTwoReviewTest {
             "0xFF is not the UTF-8 encoding of U+FFFD; replacing it and then matching the "
                 + "replacement character invents the one thing K4 must resolve: " + combined(report));
         assertTrue(rules(report).contains("K4"), combined(report));
-        assertTrue(combined(report).contains("cannot") || combined(report).contains("resolves to"),
+        assertTrue(combined(report).contains("not valid UTF-8"),
             "the finding must say why the target did not resolve: " + combined(report));
     }
 

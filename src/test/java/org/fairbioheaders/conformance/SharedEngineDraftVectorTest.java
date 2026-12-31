@@ -20,7 +20,7 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * The FHT and FHGM draft suites of {@link FhtDraftVectorTest} and {@link FhgmDraftVectorTest}, run
- * on the opt-in shared engine: the same vectors, expectations and pinned revisions, with the
+ * on the shared engine: the same vectors, expectations and pinned revisions, with the
  * engine's own labels read as the historical ones ({@link DraftHarness}). Draft evidence only.
  */
 @Tag("draft")

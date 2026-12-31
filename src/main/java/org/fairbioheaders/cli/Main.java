@@ -124,9 +124,9 @@ public final class Main {
         Options options = draftFlag || !draftNames.isEmpty() || sharedEngineFlag
             ? builder.build() : Options.fromEnvironment();
         BioHeaders verifier = new BioHeaders(options);
-        if (options.sharedEngineEnabled()) {
-            out.println("note: verification on the shared engine is ON (pinned core-wasm 0.10.0"
-                + " through Chicory); the default historical reader remains unchanged.");
+        if (!options.sharedEngineEnabled()) {
+            out.println("note: the historical Java reader is selected; it knows no contract after"
+                + " specification v0.6.0 and will be removed.");
         }
         for (String name : options.draftSelection()) {
             if (!verifier.declaredDraftTypes().contains(name)) {
@@ -152,6 +152,10 @@ public final class Main {
             VerifyResult result;
             try {
                 result = verifier.verifyFile(Path.of(name), source);
+            } catch (IllegalStateException e) {
+                allValid = false; // the engine failed on a parent: no verdict on any file
+                print(out, name + ": cannot verify file: " + e.getMessage());
+                continue;
             } catch (IOException | UncheckedIOException | IllegalArgumentException e) {
                 allValid = false;
                 print(out, name + ": cannot read file: " + e.getMessage());
@@ -213,23 +217,15 @@ public final class Main {
         return sb == null ? text : sb.toString();
     }
 
-    /** What {@code version} prints, as one line plus the draft registrations. */
+    /** What {@code version} prints: the reader in use and the drafts it can be asked for. */
     static void version(PrintStream out) {
-        SchemaBundle bundle = SchemaBundle.getDefault();
-        StringBuilder sb = new StringBuilder("fair-bioheaders-java ").append(VERSION)
-            .append(" (bundled schemas: current = ").append(bundle.currentRelease());
-        List<SchemaBundle.Draft> drafts = bundle.drafts();
-        if (!drafts.isEmpty()) {
-            sb.append("; registered drafts (rule V7, opt-in, not released):");
-            for (SchemaBundle.Draft draft : drafts) {
-                sb.append(' ').append(draft.type()).append('@')
-                    .append(draft.commit(), 0, 7)
-                    .append(" (sha256 ").append(draft.sha256(), 0, 12).append(" of ")
-                    .append(draft.file()).append(" from ")
-                    .append(draft.repository()).append(" main)");
-            }
-        }
-        out.println(sb.append(')').toString());
+        Options options = Options.fromEnvironment();
+        String reader = options.sharedEngineEnabled() ? "engine " + BioHeaders.engineVersion()
+            : "historical Java reader, contracts up to "
+                + SchemaBundle.getDefault().currentRelease();
+        out.println("fair-bioheaders-java " + VERSION + " (" + reader
+            + "; drafts, opt-in and not released: "
+            + String.join(", ", new BioHeaders(options).declaredDraftTypes()) + ")");
     }
 
     private static final Pattern EXPLICIT_PARENT = Pattern.compile(
@@ -315,25 +311,21 @@ public final class Main {
                                        .gff) file, optionally ending .gz or .bgz; gzip
                                        and bgzip are decompressed as the file streams
                                        (FORMAT.md R1)
-              version                  print this library version, the bundled schema
-                                       release and any registered draft contract
+              version                  print this library's version, the engine's, and
+                                       the drafts that can be asked for
               help                     print this text
 
             verify flags:
-              --experimental-drafts    opt in to the rule V7 draft lane: read the pinned
-                                       unreleased contract (see `version`) instead of
-                                       falling back to rule V5. Records read this way
+              --experimental-drafts    opt in to the rule V7 draft lane: read unreleased
+                                       contracts at their pinned commits. Records read this way
                                        carry a V7 warning naming the commit and SHA-256
                                        and are not released-contract results. The same
                                        opt-in is available through
                                        -Dorg.fairbioheaders.experimental.drafts=1 or
                                        FAIR_BIOHEADERS_EXPERIMENTAL_DRAFTS=1.
-              --shared-engine          opt in to verification on the shared Rust engine
-                                       through Chicory (pinned
-                                       fair-bioheaders-core-wasm 0.10.0). The default
-                                       historical Java reader is unchanged. Draft lanes use
-                                       the engine's own pinned revisions, named in their V7
-                                       warnings.
+              --shared-engine          verify on the shared Rust engine. This is the default;
+                                       the flag is kept so that existing commands work, and
+                                       wins over -Dorg.fairbioheaders.sharedEngine=0.
               --draft TYPE             opt in to one named draft only (repeatable), e.g.
                                        --draft FHT; implies --experimental-drafts
               --parent FILE            offer a candidate parent file (repeatable). A

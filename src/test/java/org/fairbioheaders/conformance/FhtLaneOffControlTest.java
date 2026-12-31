@@ -62,7 +62,7 @@ class FhtLaneOffControlTest {
                     + ", got VALID - the draft suite would then prove nothing about the lane");
                 if (citationOf(vector) != null) {
                     assertTrue(result.hasRule("V5") || result.hasRule("V4")
-                            || result.hasRule("schema"),
+                            || result.hasRule("SCHEMA.fhr"),
                         id + " should be rejected as FHR by rule V5, got " + codes(result));
                 }
             }));

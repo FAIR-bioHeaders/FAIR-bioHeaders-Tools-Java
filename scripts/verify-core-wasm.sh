@@ -1,10 +1,10 @@
 #!/bin/sh
 # Resolve the POM dependency using Maven itself and compare the local artifacts
-# with the attested core-v0.10.0 GitHub Release. Run from the repository root.
+# with the attested core-v0.11.0 GitHub Release. Run from the repository root.
 set -eu
 
 repo=${MAVEN_LOCAL_REPO:-"${HOME}/.m2/repository"}
-version=0.10.0
+version=0.11.0
 artifact=fair-bioheaders-core-wasm
 base="$repo/io/github/fair-bioheaders/$artifact/$version/$artifact-$version"
 
@@ -24,6 +24,6 @@ verify() {
   fi
 }
 
-verify "$base.jar" 5453df3d4af102dae7aa4e20da3f8820597bd6d6e7fa6f0869be816c7de99c48
-verify "$base.pom" e3d74151a137972218e1106f71d724200509f24fb39b9a77359849c498df4feb
+verify "$base.jar" fa652a7f3a6aee7bd9eaf29024c863f2589414ad5d948d65bf10d4a2dc10ffe1
+verify "$base.pom" c0fa7e9bbb64310f790f13834bf6be2421cb35fc0d39150b5b00f90ea01ea3c1
 echo "Verified $artifact:$version JAR and POM"

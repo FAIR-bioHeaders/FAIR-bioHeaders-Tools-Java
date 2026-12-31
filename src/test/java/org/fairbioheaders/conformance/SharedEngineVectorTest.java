@@ -21,7 +21,7 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * The vectors of {@link FileVectorTest}, run on the opt-in shared engine. Each vector must meet
+ * The vectors of {@link FileVectorTest}, run on the shared engine. Each vector must meet
  * the manifest, get the same verdict as the historical reader, and read the same from its file
  * (streamed) as from memory. Issue labels and wording are the engine's own and are not compared.
  */
@@ -30,7 +30,7 @@ class SharedEngineVectorTest {
     @TestFactory
     List<DynamicTest> fileVectorsOnTheSharedEngine() throws Exception {
         BioHeaders engine = new BioHeaders(Options.builder().enableSharedEngine(true).build());
-        BioHeaders historical = new BioHeaders(Options.defaults());
+        BioHeaders historical = new BioHeaders(Options.builder().enableSharedEngine(false).build());
         ConformanceHarness harness = new ConformanceHarness(engine);
         List<DynamicTest> tests = new ArrayList<>();
         if (!harness.vectorsAvailable()) {

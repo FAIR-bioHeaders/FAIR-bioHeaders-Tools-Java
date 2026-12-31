@@ -99,7 +99,31 @@ jobs:
             exit 1
           fi
 
-      # The registry refactor (PR #4) promises that the default reading is unchanged. That is only
+      - name: Check out the specification at v1.0.0
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          repository: FAIR-bioHeaders/FAIR-bioHeaders-Specification
+          ref: v1.0.0
+          path: fair-bioheaders-specification-v1
+
+      - name: File vectors of specification v1.0.0
+        run: |
+          mkdir -p target/v1
+          mv target/surefire-reports target/v1/
+          cp target/*.properties target/v1/
+          ./mvnw -B -ntp surefire:test -Dtest=FileVectorTest \
+            -Dfh.spec.dir=${{ github.workspace }}/fair-bioheaders-specification-v1
+          report=target/surefire-reports/TEST-org.fairbioheaders.conformance.FileVectorTest.xml
+          count=$(grep -h 'tests=' "$report" | head -1 | sed -E 's/.*tests="([0-9]+)".*/\1/')
+          sh .github/scripts/assert-reports.sh 409
+          mv target/surefire-reports target/surefire-reports-v1.0.0
+          mv target/v1/surefire-reports target/
+          mv target/v1/*.properties target/
+          echo "FileVectorTest executed $count tests"
+          test "$count" = 409
+
+      # The registry refactor (PR #4) promised that the historical reading is unchanged. That is only
       # evidence if the comparison ran against the vectors too, so the receipt the golden test
       # writes is asserted here rather than trusted from a green build.
       - name: Assert the default-behavior golden compared everything
@@ -122,7 +146,7 @@ jobs:
       - name: Assert nothing was skipped and no report is empty
         run: |
           # Zero-test and skip guards: a green build with a quiet skip is not acceptance.
-          sh .github/scripts/assert-reports.sh 629  # guard-bound: released
+          sh .github/scripts/assert-reports.sh 633  # guard-bound: released
 
       # The ledger is the completeness claim: all 291 shared vectors accounted for, 228 run here,
       # 63 declared not-run each with its reason (checked in Java by AcceptanceLedgerTest). A stale
@@ -168,7 +192,7 @@ jobs:
           jar=target/fair-bioheaders-java-0.1.0-SNAPSHOT.jar
           java -jar "$jar" version
           java -jar "$jar" verify fair-bioheaders-specification/conformance/valid/fasta-lf.fhr.fasta
-          java -jar "$jar" verify --shared-engine \
+          java -Dorg.fairbioheaders.sharedEngine=0 -jar "$jar" verify \
             fair-bioheaders-specification/conformance/valid/fasta-lf.fhr.fasta
 
       - name: Upload native test reports
@@ -176,7 +200,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: surefire-reports-${{ matrix.os }}-java${{ matrix.java }}
-          path: target/surefire-reports/
+          path: |
+            target/surefire-reports/
+            target/surefire-reports-v1.0.0/
           if-no-files-found: error
 
   # Rule V7 evidence, separate and labelled: the FHT development contract and its own vector suite.

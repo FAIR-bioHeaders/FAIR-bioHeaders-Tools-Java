@@ -38,11 +38,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Acceptance for the opt-in path on the shared Rust engine through its Chicory JVM host
+ * Acceptance for the shared Rust engine through its Chicory JVM host
  * ({@link SharedEngine}). The tests pin the installed artifact, embedded module, engine
  * provenance and fixture bytes; exercise valid, mismatched, malformed, unsupported, gzip,
  * empty, multi-chunk and not-yet-covered requests; require byte preservation and structured errors; and check
- * the engine handle is released after each call. They never change the default reader or its
+ * the engine handle is released after each call. They never change the historical reader or its
  * golden; {@link DefaultBehaviorGoldenTest} continues to pin that path independently.
  */
 class SharedEngineTest {
@@ -119,14 +119,14 @@ class SharedEngineTest {
             assertNotNull(wasmSha, "bundled FhcoreModule.wasm.sha256 resource is missing");
             assertNotNull(pom, "bundled core-wasm pom.properties is missing");
             byte[] wasmBytes = wasm.readAllBytes();
-            assertEquals(5_181_073, wasmBytes.length, "pinned embedded wasm size");
+            assertEquals(5_676_991, wasmBytes.length, "pinned embedded wasm size");
             assertEquals(SharedEngine.MODULE_SHA256, sha256(wasmBytes),
-                "embedded wasm digest differs from the pinned core-v0.10.0 module");
+                "embedded wasm digest differs from the pinned core-v0.11.0 module");
             assertEquals(SharedEngine.MODULE_SHA256,
                 new String(wasmSha.readAllBytes(), StandardCharsets.UTF_8).trim(),
                 "the jar's recorded module digest differs from the pinned digest");
             String properties = new String(pom.readAllBytes(), StandardCharsets.UTF_8);
-            assertTrue(properties.contains("version=0.10.0"), properties);
+            assertTrue(properties.contains("version=0.11.0"), properties);
             assertTrue(properties.contains("artifactId=fair-bioheaders-core-wasm"), properties);
         }
     }
@@ -164,7 +164,7 @@ class SharedEngineTest {
     void validFastaVerifiesWithTheSameMetadataAndChecksumsAsTheDefaultReader() {
         byte[] bytes = resource("fasta-lf.fhr.fasta");
         VerifyResult sharedResult = shared(sharedOptions()).verify(bytes, Kind.FASTA);
-        VerifyResult nativeResult = new BioHeaders(Options.defaults()).verify(bytes, Kind.FASTA);
+        VerifyResult nativeResult = new BioHeaders(Options.builder().enableSharedEngine(false).build()).verify(bytes, Kind.FASTA);
 
         assertEquals(VerifyResult.Status.VALID, sharedResult.status());
         assertTrue(sharedResult.isValid());
@@ -264,7 +264,7 @@ class SharedEngineTest {
         while (bytes.size() <= 2 * SharedEngine.CHUNK_BYTES + 12_345) {
             bytes.write(line);
         }
-        BioHeaders historical = new BioHeaders(Options.defaults());
+        BioHeaders historical = new BioHeaders(Options.builder().enableSharedEngine(false).build());
         String computed = historical.verify(bytes.toByteArray(), Kind.FASTA).computedChecksum();
         byte[] valid = bytes.toString(StandardCharsets.US_ASCII).replace(VALID_CHECKSUM, computed)
             .getBytes(StandardCharsets.US_ASCII);
@@ -328,7 +328,7 @@ class SharedEngineTest {
         assertEquals(VerifyResult.Status.INVALID, result.status());
         assertTrue(result.hasRule("INPUT.no-header"), () -> result.issues().toString());
         assertEquals(VerifyResult.Status.INVALID,
-            new BioHeaders(Options.defaults()).verifyFile(file).status());
+            new BioHeaders(Options.builder().enableSharedEngine(false).build()).verifyFile(file).status());
     }
 
     @Test
@@ -440,19 +440,20 @@ class SharedEngineTest {
     }
 
     @Test
-    void defaultReaderRemainsSelectedUnlessTheSharedEngineIsOptedIn() {
-        assertFalse(Options.defaults().sharedEngineEnabled());
-        assertTrue(sharedOptions().sharedEngineEnabled());
-
+    void theEngineIsTheDefaultAndTheHistoricalReaderIsAskedFor() {
         byte[] mismatch = resource("mismatch.fhr.fasta");
-        VerifyResult nativeResult = new BioHeaders(Options.defaults()).verify(mismatch, Kind.FASTA);
-        VerifyResult sharedResult = shared(sharedOptions()).verify(mismatch, Kind.FASTA);
-        assertEquals(VerifyResult.Status.INVALID, nativeResult.status());
-        assertEquals(VerifyResult.Status.INVALID, sharedResult.status());
-        assertTrue(nativeResult.errors().get(0).message().startsWith("checksum mismatch:"),
-            "default route must keep the historical R3 wording: " + nativeResult.errors());
-        assertEquals("Checksum verification failed", sharedResult.errors().get(0).message(),
-            "only the opt-in route uses the shared engine report");
+        String engine = "Checksum verification failed";
+        for (BioHeaders reader : List.of(new BioHeaders(), new BioHeaders(Options.defaults()),
+                new BioHeaders(new SchemaBundle()), shared(sharedOptions()))) {
+            VerifyResult result = reader.verify(mismatch, Kind.FASTA);
+            assertEquals(VerifyResult.Status.INVALID, result.status());
+            assertEquals(engine, result.errors().get(0).message());
+        }
+        VerifyResult historical =
+            new BioHeaders(Options.builder().enableSharedEngine(false).build()).verify(mismatch, Kind.FASTA);
+        assertEquals(VerifyResult.Status.INVALID, historical.status());
+        assertTrue(historical.errors().get(0).message().startsWith("checksum mismatch:"),
+            "the historical reader keeps its R3 wording: " + historical.errors());
     }
 
     @Test

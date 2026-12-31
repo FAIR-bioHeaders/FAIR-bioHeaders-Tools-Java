@@ -52,7 +52,7 @@ class DraftLaneTest {
 
     @Test
     void laneOffNeverSelectsTheDraft() {
-        VerifyResult result = proof(Options.defaults())
+        VerifyResult result = proof(Options.builder().enableSharedEngine(false).build())
             .verify(prtRecord("schema: " + PRT_CITATION + "\nprotocol: https://example.org/p"),
                 Kind.FASTA);
         assertFalse(result.hasRule("V7"), "no draft warning without the opt-in");
@@ -64,7 +64,8 @@ class DraftLaneTest {
 
     @Test
     void laneOnValidatesAgainstThePinnedBytesAndWarns() {
-        BioHeaders reader = proof(Options.builder().enableDraftContracts(true).build());
+        BioHeaders reader = proof(Options.builder().enableDraftContracts(true)
+                .enableSharedEngine(false).build());
         VerifyResult ok = reader.verify(
             prtRecord("schema: " + PRT_CITATION + "\nprotocol: https://example.org/p\n"
                 + "marker: proof-draft"),
@@ -83,7 +84,8 @@ class DraftLaneTest {
 
     @Test
     void theDraftContractRejectsWhatTheReleasedContractsWouldAccept() {
-        BioHeaders reader = proof(Options.builder().enableDraftContracts(true).build());
+        BioHeaders reader = proof(Options.builder().enableDraftContracts(true)
+                .enableSharedEngine(false).build());
         VerifyResult missing = reader.verify(
             prtRecord("schema: " + PRT_CITATION + "\nmarker: proof-draft"), Kind.FASTA);
         assertTrue(missing.errors().stream().anyMatch(i -> i.message().contains("protocol")),
@@ -105,7 +107,8 @@ class DraftLaneTest {
 
     @Test
     void theR14FieldTableComesFromTheRegistryRow() {
-        BioHeaders reader = proof(Options.builder().enableDraftContracts(true).build());
+        BioHeaders reader = proof(Options.builder().enableDraftContracts(true)
+                .enableSharedEngine(false).build());
         VerifyResult result = reader.verify(
             prtRecord("schema: " + PRT_CITATION + "\nprotocol: javascript:alert(1)\n"
                 + "relatedLink:\n- javascript:alert(2)\nmarker: proof-draft"), Kind.FASTA);
@@ -126,7 +129,8 @@ class DraftLaneTest {
         logger.setLevel(Level.ALL);
         logger.setUseParentHandlers(false);
         try {
-            BioHeaders reader = proof(Options.builder().enableDraftContracts(true).build());
+            BioHeaders reader = proof(Options.builder().enableDraftContracts(true)
+                .enableSharedEngine(false).build());
             VerifyResult a = reader.verify(
                 prtRecord("schema: " + PRT_CITATION + "\nprotocol: https://example.org/a"), Kind.FASTA);
             VerifyResult b = reader.verify(
@@ -151,7 +155,8 @@ class DraftLaneTest {
         logger.addHandler(handler);
         logger.setUseParentHandlers(false);
         try {
-            BioHeaders reader = proof(Options.builder().enableDraftContracts(true).build());
+            BioHeaders reader = proof(Options.builder().enableDraftContracts(true)
+                .enableSharedEngine(false).build());
             reader.verify(prtRecord("schema: https://w3id.org/fair-bioheaders/fhr/v0.6.0"), Kind.FASTA);
             assertTrue(handler.records.isEmpty(), "released readings stay quiet");
         } finally {

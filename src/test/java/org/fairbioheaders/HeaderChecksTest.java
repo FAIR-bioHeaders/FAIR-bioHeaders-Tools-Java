@@ -37,6 +37,10 @@ class HeaderChecksTest {
         ;~masking: not-masked
         """;
 
+    private static BioHeaders historical() {
+        return new BioHeaders(Options.builder().enableSharedEngine(false).build());
+    }
+
     /** Fill the excluded line with the digest the scan computes, so R3 holds and only J1 can fail. */
     private static byte[] sealHidden(String text) {
         String slot = "A".repeat(42) + "Q=";
@@ -54,7 +58,7 @@ class HeaderChecksTest {
         };
         for (String h : hidden) {
             byte[] file = sealHidden(BASE + h + ";~\"checksum\": " + "A".repeat(43) + "=\n>c1\nACGT\n");
-            VerifyResult r = new BioHeaders().verify(file, Kind.FASTA);
+            VerifyResult r = historical().verify(file, Kind.FASTA);
             assertEquals(r.statedChecksum(), r.computedChecksum(), "the decoy line itself matches");
             assertEquals(VerifyResult.Status.INVALID, r.status(), h);
             assertTrue(r.hasRule("R2"), r.issues().toString());
@@ -95,16 +99,16 @@ class HeaderChecksTest {
             Kind kind = (Kind) c[0];
             byte[] file = Fixtures.sealed(kind, (String) c[1], kind == Kind.GFF3 ? "c\t.\tgene\t1\t2\t.\t+\t.\tID=g\n"
                 : kind == Kind.GFA ? "S\t1\tACGT\n" : ">c\nA\n");
-            VerifyResult r = new BioHeaders().verify(file, kind);
+            VerifyResult r = historical().verify(file, kind);
             assertEquals(VerifyResult.Status.INVALID, r.status());
             assertTrue(r.issues().stream().anyMatch(i -> i.rule().equals("container")
                 && i.message().equals(c[2])), r.issues().toString());
         }
         // The right containers raise no container error.
-        assertFalse(new BioHeaders().verify(Fixtures.fhrFasta(">c\nA\n"), Kind.FASTA).hasRule("container"));
-        assertFalse(new BioHeaders().verify(Fixtures.sealed(Kind.GFA, fhr, "S\t1\tA\n"), Kind.GFA)
+        assertFalse(historical().verify(Fixtures.fhrFasta(">c\nA\n"), Kind.FASTA).hasRule("container"));
+        assertFalse(historical().verify(Fixtures.sealed(Kind.GFA, fhr, "S\t1\tA\n"), Kind.GFA)
             .hasRule("container"));
-        assertFalse(new BioHeaders().verify(Fixtures.sealedFasta(fhp(), ">p\nM\n"), Kind.FASTA)
+        assertFalse(historical().verify(Fixtures.sealedFasta(fhp(), ">p\nM\n"), Kind.FASTA)
             .hasRule("container"));
     }
 
@@ -157,7 +161,7 @@ class HeaderChecksTest {
             dateCreated: 2026-01-01
             masking: not-masked
             """, ">c\nA\n");
-        VerifyResult r = new BioHeaders().verify(file, Kind.FASTA);
+        VerifyResult r = historical().verify(file, Kind.FASTA);
         assertTrue(r.warnings().stream().anyMatch(i -> i.rule().equals("R14")
             && i.message().contains("metadataAuthor[].uri")), r.issues().toString());
     }

@@ -295,7 +295,7 @@ class StreamingScanTest {
     @Test
     void controlCharactersInAQuotedValueAreEscaped() {
         byte[] file = Fixtures.fhrFasta(">c\nA\n", "relatedLink:", "- \"javascript:\\e[2J\\ralert(1)\"");
-        VerifyResult r = new BioHeaders().verify(file, Kind.FASTA);
+        VerifyResult r = new BioHeaders(Options.builder().enableSharedEngine(false).build()).verify(file, Kind.FASTA);
         String message = r.issues().stream().filter(i -> i.rule().equals("R14")).findFirst()
             .orElseThrow().message();
         assertFalse(message.chars().anyMatch(c -> c < 0x20), message);

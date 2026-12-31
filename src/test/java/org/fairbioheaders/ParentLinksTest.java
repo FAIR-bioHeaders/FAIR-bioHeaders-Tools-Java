@@ -44,7 +44,7 @@ class ParentLinksTest {
 
     /** The reader under test; {@link SharedEngineParentLinksTest} runs the same tests on the engine. */
     BioHeaders reader() {
-        return new BioHeaders();
+        return new BioHeaders(Options.builder().enableSharedEngine(false).build());
     }
 
     /** That reader's label for an FHGFF3 record that breaks its contract. */

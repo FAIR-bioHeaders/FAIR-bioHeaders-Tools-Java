@@ -38,7 +38,7 @@
     <version.snakeyaml>2.7</version.snakeyaml>
     <version.junit>5.11.4</version.junit>
     <!-- Maven Central. CI pins the resolved JAR and POM in scripts/verify-core-wasm.sh. -->
-    <version.core-wasm>0.10.0</version.core-wasm>
+    <version.core-wasm>0.11.0</version.core-wasm>
   </properties>
 
   <dependencies>

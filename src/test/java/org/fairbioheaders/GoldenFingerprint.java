@@ -286,7 +286,7 @@ final class GoldenFingerprint {
                     + "FHGM-Specification/main/development/model/fhgm-model.schema.json\ngenome: g\n")),
             new Doc("gzip-member-prefix-as-text", Kind.FASTA,
                 block(";~", "schema: x\n")));
-        BioHeaders verifier = new BioHeaders();
+        BioHeaders verifier = new BioHeaders(Options.builder().enableSharedEngine(false).build());
         ArrayNode out = root.putArray("documents");
         for (Doc doc : validDocuments()) {
             add(out, verifier, doc.name(), doc.kind(), doc.text().getBytes(StandardCharsets.UTF_8));

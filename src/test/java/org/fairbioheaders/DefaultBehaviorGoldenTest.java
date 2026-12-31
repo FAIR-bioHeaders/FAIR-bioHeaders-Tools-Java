@@ -76,7 +76,8 @@ class DefaultBehaviorGoldenTest {
 
     @Test
     void defaultBehaviorMatchesThePreRefactorGolden() {
-        ConformanceHarness harness = new ConformanceHarness();
+        ConformanceHarness harness = new ConformanceHarness(
+            new BioHeaders(Options.builder().enableSharedEngine(false).build()));
         boolean vectorsAvailable = harness.vectorsAvailable();
         String manifestSha256 = vectorsAvailable ? manifestSha256(harness) : "";
         // The golden's vector section was recorded against one manifest. Against those exact bytes

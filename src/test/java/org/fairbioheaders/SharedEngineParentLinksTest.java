@@ -56,7 +56,7 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
         String truth = Fixtures.statedChecksum(file);
         byte[] child = new String(Fixtures.fhgff3LinkedTo(truth), StandardCharsets.UTF_8)
             .replaceFirst("fhgff3/v[0-9.]+", "fhgff3/v9.9.9").getBytes(StandardCharsets.UTF_8);
-        for (BioHeaders each : new BioHeaders[] {new BioHeaders(Options.defaults()), reader()}) {
+        for (BioHeaders each : new BioHeaders[] {new BioHeaders(Options.builder().enableSharedEngine(false).build()), reader()}) {
             VerifyResult result = each.verify(child, Kind.GFF3, ParentLinks.inMemory(
                 Map.of(truth, new ParentLinks.Parent(Kind.FASTA, file))));
             assertEquals(VerifyResult.Status.UNSUPPORTED_VERSION, result.status(),
@@ -126,7 +126,7 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
         hashed.put("YAML that does not parse", with(good, genome, genome + "["));
 
         byte[] child = Fixtures.fhgff3LinkedTo(stated);
-        BioHeaders historical = new BioHeaders(Options.defaults());
+        BioHeaders historical = new BioHeaders(Options.builder().enableSharedEngine(false).build());
         for (Map.Entry<String, byte[]> each : refused.entrySet()) {
             assertEquals("refused", outcome(historical, child, each.getValue()), each.getKey());
             assertEquals("refused", outcome(reader(), child, each.getValue()), each.getKey());
@@ -149,6 +149,23 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
     }
 
     @Test
+    void checksumOfFollowsTheOptOut() {
+        ParentLinks.Parent parent = new ParentLinks.Parent(Kind.FASTA, new byte[] {'>', 'a', '\n'});
+        assertTrue(refusal(parent).contains("INPUT.no-header"), refusal(parent));
+        System.setProperty("org.fairbioheaders.sharedEngine", "0");
+        try {
+            assertFalse(refusal(parent).contains("INPUT.no-header"), refusal(parent));
+        } finally {
+            System.clearProperty("org.fairbioheaders.sharedEngine");
+        }
+    }
+
+    private static String refusal(ParentLinks.Parent parent) {
+        return org.junit.jupiter.api.Assertions.assertThrows(
+            IllegalArgumentException.class, () -> ParentLinks.checksumOf(parent)).getMessage();
+    }
+
+    @Test
     void parentsAreNotConsultedForAChildThatCannotBeRead() {
         byte[] child = Fixtures.fhgff3LinkedTo(Fixtures.ABSENT);
         String stated = Fixtures.statedChecksum(child);
@@ -157,7 +174,7 @@ class SharedEngineParentLinksTest extends ParentLinksTest {
             "a checksum that is not canonical", with(child, stated, "!!!"),
             "no checksum line", with(child, "checksum: " + stated, "x-note: a"));
         for (Map.Entry<String, byte[]> each : children.entrySet()) {
-            for (BioHeaders reader : new BioHeaders[] {new BioHeaders(Options.defaults()), reader()}) {
+            for (BioHeaders reader : new BioHeaders[] {new BioHeaders(Options.builder().enableSharedEngine(false).build()), reader()}) {
                 VerifyResult result = reader.verify(each.getValue(), Kind.GFF3, (sum, type, index) -> {
                     throw new AssertionError("consulted for " + each.getKey());
                 });
